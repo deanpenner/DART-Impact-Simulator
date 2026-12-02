@@ -1,0 +1,44 @@
+[
+ {
+  "day": 200,
+  "lyap_per_day": 2.436912200820146,
+  "efold_h": 9.84852880293462,
+  "horizon_1to30deg_days": 1.3194444444444446
+ },
+ {
+  "day": 700,
+  "lyap_per_day": 1.5405064624523583,
+  "efold_h": 15.579291995824537,
+  "horizon_1to30deg_days": 1.3888888888888893
+ },
+ {
+  "day": 1000,
+  "lyap_per_day": 0.8174780301649099,
+  "efold_h": 29.358587160022488,
+  "horizon_1to30deg_days": NaN
+ },
+ {
+  "day": 1200,
+  "lyap_per_day": 1.0171282093506695,
+  "efold_h": 23.595845419842895,
+  "horizon_1to30deg_days": NaN
+ },
+ {
+  "day": 1400,
+  "lyap_per_day": 1.188221250217123,
+  "efold_h": 20.19825852770643,
+  "horizon_1to30deg_days": NaN
+ },
+ {
+  "day": 1450,
+  "lyap_per_day": 1.2616593143953367,
+  "efold_h": 19.022567920011156,
+  "horizon_1to30deg_days": NaN
+ },
+ {
+  "day": 1490,
+  "lyap_per_day": 1.0325290239102347,
+  "efold_h": 23.24389866457303,
+  "horizon_1to30deg_days": NaN
+ }
+]

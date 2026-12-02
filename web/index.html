@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DART Impact Simulator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE  work: a flight-dynamics console, precise and calm, every number sourced
+   IDEA   the mission operations screen: a live 3D viewport with a ruled telemetry rail and a mission clock
+   PICTURE the full physics scene itself: Didymos, Dimorphos, DART, ejecta, filling the viewport
+   COLOUR one night palette: space #06080c, panel #0d1117, ink #e8e6e1, impact red #ff5a43, orbit blue #6aa9e0, dust sand #c9b79c
+   TYPE   IBM Plex Sans throughout, tabular figures for telemetry
+   LAYOUT laptop: viewport left, 380px rail right, mission clock top-left, timeline across the viewport foot; phone: clock, viewport, timeline, rail stacked */
+:root{color-scheme:dark;--bg:#06080c;--panel:#0d1117;--panel2:#121821;--line:#232b36;--ink:#e8e6e1;--mute:#9aa3ad;--red:#ff5a43;--blue:#6aa9e0;--sand:#c9b79c;--green:#7cc49a}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans",system-ui,sans-serif;overflow:hidden}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 380px;height:100%}
+.view{position:relative;overflow:hidden;background:#000}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.clock{position:absolute;left:0;top:0;padding:14px 40px 30px 16px;pointer-events:none;text-shadow:0 1px 3px #000;background:radial-gradient(ellipse at 0 0,#000000c0 0,#00000080 45%,transparent 72%)}
+.clock h1{margin:0;font-size:clamp(22px,2.6vw,34px);line-height:1.05;letter-spacing:-.02em;font-weight:700}
+.clock .t{font-size:clamp(20px,2.2vw,30px);font-weight:600;font-variant-numeric:tabular-nums;margin-top:6px}
+.clock .d{color:var(--mute);font-variant-numeric:tabular-nums}
+.clock .phase{margin-top:4px;color:var(--sand);font-weight:500;max-width:46ch}
+.labels{position:absolute;inset:0;pointer-events:none}
+.lab{position:absolute;font-size:13px;color:var(--ink);white-space:nowrap;transform:translate(8px,-50%);text-shadow:0 1px 2px #000,0 0 6px #000}
+.lab::before{content:"";position:absolute;left:-8px;top:50%;width:5px;height:1px;background:var(--mute)}
+.busy{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#0d1117ee;border:1px solid var(--line);padding:14px 18px;border-radius:6px;display:none;min-width:240px;text-align:center}
+.busy .bar{height:4px;background:var(--line);margin-top:8px;border-radius:2px;overflow:hidden}
+.busy .bar i{display:block;height:100%;width:0;background:var(--red)}
+.tl{position:absolute;left:0;right:0;bottom:0;padding:10px 14px 12px;background:linear-gradient(transparent,#06080cf2 38%)}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.chips{margin-bottom:8px}
+button,select{font:inherit;color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:6px;min-height:36px;padding:4px 10px;cursor:pointer}
+button:hover,select:hover{border-color:#3a4656}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+button.on{border-color:var(--red);color:#fff;background:#2a1512}
+.chip{font-size:13px;min-height:32px;padding:3px 9px}
+#play{width:44px;min-height:40px;font-size:16px}
+.spd{font-variant-numeric:tabular-nums;min-width:86px;text-align:center;color:var(--mute);font-size:13px}
+#tslider{flex:1 1 220px;accent-color:var(--red);height:32px}
+.rail{background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;height:100%;overflow:hidden}
+.tabs{display:flex;border-bottom:1px solid var(--line)}
+.tabs button{flex:1;border:0;border-radius:0;background:transparent;min-height:44px;color:var(--mute);border-bottom:2px solid transparent}
+.tabs button.on{color:var(--ink);border-bottom-color:var(--red);background:transparent}
+.pane{padding:14px 16px 28px;overflow-y:auto;flex:1;display:none}
+.pane.on{display:block}
+h2{font-size:17px;margin:18px 0 8px;line-height:1.25}
+h2:first-child{margin-top:2px}
+p{margin:6px 0 10px;color:#cfd3d8}
+.small{font-size:13px;color:var(--mute)}
+.kv{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 12px;font-variant-numeric:tabular-nums}
+.kv dt{color:var(--mute)}
+.kv dd{margin:0;text-align:right;white-space:nowrap}
+.big{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:4px 0 10px}
+.big div{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:8px 10px}
+.big b{display:block;font-size:22px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.15}
+.big span{font-size:13px;color:var(--mute)}
+table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--mute);font-weight:500}
+td.n{text-align:right;white-space:nowrap}
+.ok{color:var(--green)}
+.fig{position:relative;height:170px;margin:4px 0 6px}
+.fig svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{fill:var(--mute);font-size:12px;font-family:"IBM Plex Sans",sans-serif}
+.barrow{display:grid;grid-template-columns:9.5em minmax(0,1fr) 5.2em;gap:8px;align-items:center;font-size:13px;margin:5px 0}
+.barrow i{display:block;height:12px;background:var(--sand);border-radius:2px}
+.barrow span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+label{display:block;font-size:13px;color:var(--mute);margin:12px 0 2px}
+label output{float:right;color:var(--ink);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--red);height:30px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.tog{display:flex;align-items:center;gap:8px;color:var(--ink);font-size:14px;margin:8px 0}
+.tog input{width:18px;height:18px;accent-color:var(--red)}
+a{color:var(--blue)}
+ul.src{padding-left:18px;font-size:13px;color:#cfd3d8}
+ul.src li{margin:4px 0}
+.note{border-left:2px solid var(--sand);padding:2px 0 2px 10px;font-size:13px;color:#cfd3d8}
+@media(max-width:860px){
+ body{overflow:auto}
+ .app{display:block;height:auto}
+ .view{height:auto}
+ #cv{position:relative;height:56svh;min-height:340px}
+ .tl{position:static;background:var(--bg);padding-top:10px}
+ .rail{height:auto;border-left:0;border-top:1px solid var(--line)}
+ .pane{overflow:visible}
+ .clock .phase{display:none}
+}
+@media(prefers-reduced-motion:reduce){.busy .bar i{transition:none}}
+</style>
+</head>
+<body>
+<div class="app">
+ <div class="view" id="view">
+  <canvas id="cv" aria-label="3D simulation of the DART impact on Dimorphos"></canvas>
+  <div class="labels" id="labels"></div>
+  <div class="clock">
+   <h1>DART → Dimorphos</h1>
+   <div class="t" id="tplus">T −00:00:20</div>
+   <div class="d" id="utc">2022-09-26 23:14:04 UTC</div>
+   <div class="phase" id="phase">Loading the physics model…</div>
+  </div>
+  <div class="busy" id="busy"><div id="busytxt">Loading</div><div class="bar"><i id="busybar"></i></div></div>
+  <div class="tl">
+   <div class="row chips" id="chips"></div>
+   <div class="row">
+    <button id="play" aria-label="Play or pause">❚❚</button>
+    <button id="slower" aria-label="Slower">−</button>
+    <span class="spd" id="spd">1 s/s</span>
+    <button id="faster" aria-label="Faster">+</button>
+    <input id="tslider" type="range" min="0" max="1000" value="0" aria-label="Mission time">
+    <select id="cam" aria-label="Camera">
+     <option value="orbit">Camera: Dimorphos</option>
+     <option value="system">Camera: whole binary</option>
+     <option value="draco">Camera: DART DRACO</option>
+     <option value="lice">Camera: LICIACube LUKE</option>
+     <option value="earth">Camera: from Earth (Hubble)</option>
+     <option value="hera">Camera: Hera AFC</option>
+    </select>
+   </div>
+  </div>
+ </div>
+ <aside class="rail">
+  <div class="tabs" role="tablist">
+   <button class="on" data-p="live">Live</button><button data-p="data">Results</button><button data-p="ctl">Controls</button><button data-p="about">Method</button>
+  </div>
+  <section class="pane on" id="p-live">
+   <h2>Telemetry</h2>
+   <div class="big">
+    <div><b id="L-period">11.92 h</b><span>Orbit period (osculating)</span></div>
+    <div><b id="L-sep">1190 m</b><span>Didymos–Dimorphos separation</span></div>
+    <div><b id="L-spin">11.92 h</b><span>Dimorphos spin (equiv. period)</span></div>
+    <div><b id="L-tilt">0°</b><span>Short-axis tilt from orbit pole</span></div>
+   </div>
+   <dl class="kv">
+    <dt>Orbital speed</dt><dd id="L-vel"></dd>
+    <dt>Long axis vs Didymos line</dt><dd id="L-lib"></dd>
+    <dt>Spin rate |ω|</dt><dd id="L-w"></dd>
+    <dt>Didymos spin</dt><dd>2.2604 h</dd>
+    <dt>DART range</dt><dd id="L-range"></dd>
+   </dl>
+   <h2>Ejecta tracers in this run</h2>
+   <dl class="kv" id="L-ej"></dl>
+   <p class="small">Tracer counts are sampled evenly in launch speed so the slow and fast parts of the plume both show. The mass budget, weighted by the Housen–Holsapple distribution, is under Results.</p>
+   <h2>What you are seeing</h2>
+   <p id="L-say"></p>
+  </section>
+  <section class="pane" id="p-data">
+   <h2>Before and after</h2>
+   <table id="ba"></table>
+   <h2>Model against measurement</h2>
+   <table id="cmp"></table>
+   <h2>Dimorphos has been tumbling since the impact</h2>
+   <p class="small">Reference run: daily range of the short-axis tilt from the orbit pole. 0° means the original upright orientation; 180° means flipped over.</p>
+   <div class="fig"><svg id="ch-tilt"></svg></div>
+   <p class="small">Daily range of the spin-rate magnitude as an equivalent rotation period. The dashed line is the 11.92 h synchronous rotation it had before the impact.</p>
+   <div class="fig"><svg id="ch-spin"></svg></div>
+   <h2>Where 6.1 × 10⁷ kg of ejecta went (first 30 days)</h2>
+   <div id="fate"></div>
+   <h2>β depends on Dimorphos's mass</h2>
+   <div class="fig"><svg id="ch-beta"></svg></div>
+   <h2>Boulders still orbiting at Hera's arrival</h2>
+   <div class="fig"><svg id="ch-surv"></svg></div>
+   <p class="small" id="bould-note"></p>
+   <h2>Spin-state ensemble (17 impact geometries)</h2>
+   <div style="overflow-x:auto"><table id="ens"></table></div>
+  </section>
+  <section class="pane" id="p-ctl">
+   <h2>Re-run the impact</h2>
+   <p class="small">Change the inputs, then replay. The binary dynamics and ejecta run live in your browser.</p>
+   <label>Dimorphos bulk density <output id="o-rho"></output></label><input type="range" id="c-rho" min="1200" max="3300" step="10">
+   <label>Momentum enhancement β <output id="o-beta"></output></label><input type="range" id="c-beta" min="1" max="5" step="0.01">
+   <label>Impact offset from centre <output id="o-off"></output></label><input type="range" id="c-off" min="0" max="30" step="0.5">
+   <label>Offset direction <output id="o-psi"></output></label><input type="range" id="c-psi" min="0" max="355" step="5">
+   <label>Crater flattening depth <output id="o-cut"></output></label><input type="range" id="c-cut" min="0" max="40" step="0.5">
+   <label>Ejecta tracers <output id="o-n"></output></label><input type="range" id="c-n" min="4000" max="40000" step="1000">
+   <dl class="kv" style="margin-top:12px" id="derived"></dl>
+   <div class="btns"><button id="apply" class="on">Apply and replay impact</button><button id="reset">Calibrated values</button></div>
+   <h2>Display</h2>
+   <label class="tog"><input type="checkbox" id="t-orbit" checked> Orbit paths (grey before, blue after)</label>
+   <label class="tog"><input type="checkbox" id="t-lab" checked> Labels</label>
+   <label class="tog"><input type="checkbox" id="t-dust" checked> Ejecta</label>
+   <label class="tog"><input type="checkbox" id="t-axes"> Dimorphos body axes</label>
+  </section>
+  <section class="pane" id="p-about">
+   <h2>How this simulation works</h2>
+   <p><b>Impact.</b> DART (579.4 kg, 6.1449 km/s, 23:14:24 UTC on 26 Sep 2022) arrives along its reconstructed velocity vector, 13° from head-on to Dimorphos's orbital motion. The momentum transferred is <i>M</i>Δ<i>v</i> = <i>m</i><i>U</i> + <i>m</i>(β−1)(Ê·<i>U</i>)Ê, using the published ejecta direction Ê.</p>
+   <p><b>Binary dynamics.</b> A full two-body model of the binary. Didymos is a point mass plus J2. Dimorphos is a rigid body with its full inertia tensor. The model includes the mutual-potential coupling and the gravity-gradient torque, integrated with RK4 at ≤20 s steps. It conserves energy to 10⁻¹².</p>
+   <p><b>Reshaping.</b> Hera found the struck face flattened by a crater as wide as the body. The model cuts that face along a plane normal to the ejecta axis and spreads the material that doesn't escape as a blanket around it. The cut depth is solved so the new shape matches the post-impact elongation a/b = 1.306 derived from lightcurves. The answer comes out as 32.5 m deep, with 11% of the volume displaced. It also predicts b/c = 1.17, which matches the measured 1.2 ± 0.2.</p>
+   <p><b>Ejecta.</b> The Housen–Holsapple point-source scaling for a cohesionless, sand-like target gives a transient crater radius of 39 m and 6.1 × 10⁷ kg excavated. Tracers launch on the observed elliptical cone (95° × 133°). They then move under Didymos's gravity (including J2), the moving and tumbling Dimorphos, the solar tide and radiation pressure. Tracers stick where they hit either body.</p>
+   <p><b>Calibration.</b> Didymos's effective J2 = 0.135 (reference radius 365 m) reproduces the 6.7°/day apsidal precession. ΔV<sub>T</sub> = −2.465 mm/s reproduces the 11.377 h post-impact period. Ejecta launch speeds are scaled ×1.1 so that the recoil reproduces β = 1.92. Everything else is a prediction.</p>
+   <div class="note">Not modelled: the −26 s slow period drift seen over the first weeks (attributed to ejecta and re-accretion), Didymos's own non-axisymmetry, and boulder–boulder collisions. Surface textures and boulder placement are illustrative. The central ridge in the crater is placed to match Hera's description.</div>
+   <h2>Sources</h2>
+   <ul class="src">
+    <li><a href="https://www.nature.com/articles/s41586-023-05810-5">Daly et al. 2023, Nature: impact reconstruction</a></li>
+    <li><a href="https://www.nature.com/articles/s41586-023-05878-z">Cheng et al. 2023, Nature: momentum transfer, β</a></li>
+    <li><a href="https://www.nature.com/articles/s41586-023-05805-2">Thomas et al. 2023, Nature: −33 min period change</a></li>
+    <li><a href="https://iopscience.iop.org/article/10.3847/PSJ/ad26e7">Naidu et al. 2024, PSJ: post-impact orbit and shape</a></li>
+    <li><a href="https://arxiv.org/abs/2502.14990">Richardson et al. 2024, PSJ: dynamical state</a></li>
+    <li><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC12965290">Makadia et al. 2026, Sci. Adv.: heliocentric deflection, Dimorphos mass</a></li>
+    <li><a href="https://arxiv.org/abs/2611.17649">Song et al. 2026: ejecta recoil budget, density</a></li>
+    <li><a href="https://arxiv.org/abs/2610.35718">Raducan et al. 2026: ejecta re-accumulation</a></li>
+    <li><a href="https://www.nature.com/articles/s41550-024-02200-3">Raducan et al. 2024, Nat. Astron.: weak rubble pile</a></li>
+    <li><a href="https://arxiv.org/abs/2601.04793">Ďurech et al. 2026: Didymos spin change</a></li>
+    <li><a href="https://www.nature.com/articles/s41586-023-06998-2">Dotto et al. 2024, Nature: LICIACube plume</a></li>
+    <li><a href="https://arxiv.org/abs/2307.12506">Jewitt et al. 2023: boulder swarm</a></li>
+    <li><a href="https://www.esa.int/articles/about-us/directorates/operations/space-safety/hera/hera-reveals-stadium-sized-asteroid-crater-left-after-spacecraft-impact">ESA, 25 Nov 2026: Hera's first images</a></li>
+   </ul>
+  </section>
+ </aside>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const G=6.6743e-11, DAY=86400, HOUR=3600;
+const T_IMPACT=Date.UTC(2022,8,26,23,14,24,183);
+let D=null;
+// ---------------- loading with progress ----------------
+async function loadData(){
+  const res=await fetch('data.json');
+  const rd=res.body.getReader();let got=0;const parts=[];
+  for(;;){const {done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;$('phase').textContent=`Loading simulation data… ${(got/1024).toFixed(0)} KB`;}
+  const buf=new Uint8Array(got);let o=0;for(const p of parts){buf.set(p,o);o+=p.length;}
+  return JSON.parse(new TextDecoder().decode(buf));
+}
+// ---------------- small vector / matrix helpers ----------------
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const nrm=a=>Math.hypot(a[0],a[1],a[2]);
+const unit=a=>{const n=nrm(a);return [a[0]/n,a[1]/n,a[2]/n];};
+const add=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]];
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
+const mul=(a,k)=>[a[0]*k,a[1]*k,a[2]*k];
+function quatR(q,R){const w=q[0],x=q[1],y=q[2],z=q[3];
+  R[0]=1-2*(y*y+z*z);R[1]=2*(x*y-w*z);R[2]=2*(x*z+w*y);R[3]=2*(x*y+w*z);R[4]=1-2*(x*x+z*z);R[5]=2*(y*z-w*x);R[6]=2*(x*z-w*y);R[7]=2*(y*z+w*x);R[8]=1-2*(x*x+y*y);return R;}
+const mv=(R,v)=>[R[0]*v[0]+R[1]*v[1]+R[2]*v[2],R[3]*v[0]+R[4]*v[1]+R[5]*v[2],R[6]*v[0]+R[7]*v[1]+R[8]*v[2]];
+const mtv=(R,v)=>[R[0]*v[0]+R[3]*v[1]+R[6]*v[2],R[1]*v[0]+R[4]*v[1]+R[7]*v[2],R[2]*v[0]+R[5]*v[1]+R[8]*v[2]];
+function matToQuat(M){// M as 3x3 array rows
+  const t=M[0][0]+M[1][1]+M[2][2];let w,x,y,z,S;
+  if(t>0){S=Math.sqrt(t+1)*2;w=.25*S;x=(M[2][1]-M[1][2])/S;y=(M[0][2]-M[2][0])/S;z=(M[1][0]-M[0][1])/S;}
+  else if(M[0][0]>M[1][1]&&M[0][0]>M[2][2]){S=Math.sqrt(1+M[0][0]-M[1][1]-M[2][2])*2;w=(M[2][1]-M[1][2])/S;x=.25*S;y=(M[0][1]+M[1][0])/S;z=(M[0][2]+M[2][0])/S;}
+  else if(M[1][1]>M[2][2]){S=Math.sqrt(1+M[1][1]-M[0][0]-M[2][2])*2;w=(M[0][2]-M[2][0])/S;x=(M[0][1]+M[1][0])/S;y=.25*S;z=(M[1][2]+M[2][1])/S;}
+  else{S=Math.sqrt(1+M[2][2]-M[0][0]-M[1][1])*2;w=(M[1][0]-M[0][1])/S;x=(M[0][2]+M[2][0])/S;y=(M[1][2]+M[2][1])/S;z=.25*S;}
+  const n=Math.hypot(w,x,y,z);return [w/n,x/n,y/n,z/n];}
+function jacobiEig(A){// symmetric 3x3 -> {val asc, vec columns}
+  let a=A.map(r=>r.slice()),V=[[1,0,0],[0,1,0],[0,0,1]];
+  for(let it=0;it<60;it++){let p=0,q=1,m=Math.abs(a[0][1]);if(Math.abs(a[0][2])>m){p=0;q=2;m=Math.abs(a[0][2]);}if(Math.abs(a[1][2])>m){p=1;q=2;m=Math.abs(a[1][2]);}
+    if(m<1e-12*Math.abs(a[0][0]+a[1][1]+a[2][2]))break;
+    const th=.5*Math.atan2(2*a[p][q],a[q][q]-a[p][p]),c=Math.cos(th),s=Math.sin(th);
+    for(let k=0;k<3;k++){const akp=a[k][p],akq=a[k][q];a[k][p]=c*akp-s*akq;a[k][q]=s*akp+c*akq;}
+    for(let k=0;k<3;k++){const apk=a[p][k],aqk=a[q][k];a[p][k]=c*apk-s*aqk;a[q][k]=s*apk+c*aqk;}
+    for(let k=0;k<3;k++){const vkp=V[k][p],vkq=V[k][q];V[k][p]=c*vkp-s*vkq;V[k][q]=s*vkp+c*vkq;}}
+  const idx=[0,1,2].sort((i,j)=>a[i][i]-a[j][j]);
+  const val=idx.map(i=>a[i][i]);const vec=[0,1,2].map(r=>idx.map(i=>V[r][i]));
+  const det=vec[0][0]*(vec[1][1]*vec[2][2]-vec[1][2]*vec[2][1])-vec[0][1]*(vec[1][0]*vec[2][2]-vec[1][2]*vec[2][0])+vec[0][2]*(vec[1][0]*vec[2][1]-vec[1][1]*vec[2][0]);
+  if(det<0)for(let r=0;r<3;r++)vec[r][2]*=-1;
+  // align with identity-ish ordering (column signs to have positive diagonal)
+  for(let c=0;c<3;c++)if(vec[c][c]<0&&c<2){for(let r=0;r<3;r++)vec[r][c]*=-1;for(let r=0;r<3;r++)vec[r][2]*=-1;}
+  return {val,vec};}
+// ---------------- full two-body problem (same equations as the Python model) ----------------
+const F={R:new Float64Array(9),k1:new Float64Array(13),k2:new Float64Array(13),k3:new Float64Array(13),k4:new Float64Array(13),tmp:new Float64Array(13)};
+function deriv(s,p,out){
+  const GMs=p[0],GM1=p[1],M2=p[2],J2=p[3],R1=p[4],IA=p[5],IB=p[6],IC=p[7];
+  const R=quatR([s[6],s[7],s[8],s[9]],F.R);
+  const x=s[0],y=s[1],z=s[2];const r2=x*x+y*y+z*z,r=Math.sqrt(r2),r3=r2*r,r5=r3*r2,r7=r5*r2;
+  let ax=-GMs*x/r3,ay=-GMs*y/r3,az=-GMs*z/r3;
+  const zr2=z*z/r2,k=-1.5*J2*GMs*R1*R1/r5;
+  ax+=k*x*(1-5*zr2);ay+=k*y*(1-5*zr2);az+=k*z*(3-5*zr2);
+  // I = R diag R^T
+  const I00=R[0]*R[0]*IA+R[1]*R[1]*IB+R[2]*R[2]*IC,I01=R[0]*R[3]*IA+R[1]*R[4]*IB+R[2]*R[5]*IC,I02=R[0]*R[6]*IA+R[1]*R[7]*IB+R[2]*R[8]*IC,
+        I11=R[3]*R[3]*IA+R[4]*R[4]*IB+R[5]*R[5]*IC,I12=R[3]*R[6]*IA+R[4]*R[7]*IB+R[5]*R[8]*IC,I22=R[6]*R[6]*IA+R[7]*R[7]*IB+R[8]*R[8]*IC;
+  const Ix=I00*x+I01*y+I02*z,Iy=I01*x+I11*y+I12*z,Iz=I02*x+I12*y+I22*z;
+  const tr=IA+IB+IC,rIr=x*Ix+y*Iy+z*Iz,ks=GMs/(2*M2);
+  ax+=ks*(-3*tr*x/r5-6*Ix/r5+15*rIr*x/r7);ay+=ks*(-3*tr*y/r5-6*Iy/r5+15*rIr*y/r7);az+=ks*(-3*tr*z/r5-6*Iz/r5+15*rIr*z/r7);
+  const c=3*GM1/r5,tx=c*(y*Iz-z*Iy),ty=c*(z*Ix-x*Iz),tz=c*(x*Iy-y*Ix);
+  const tbx=R[0]*tx+R[3]*ty+R[6]*tz,tby=R[1]*tx+R[4]*ty+R[7]*tz,tbz=R[2]*tx+R[5]*ty+R[8]*tz;
+  const wx=s[10],wy=s[11],wz=s[12];
+  out[0]=s[3];out[1]=s[4];out[2]=s[5];out[3]=ax;out[4]=ay;out[5]=az;
+  const q0=s[6],q1=s[7],q2=s[8],q3=s[9];
+  out[6]=-.5*(q1*wx+q2*wy+q3*wz);out[7]=.5*(q0*wx+q2*wz-q3*wy);out[8]=.5*(q0*wy+q3*wx-q1*wz);out[9]=.5*(q0*wz+q1*wy-q2*wx);
+  out[10]=(tbx-(wy*IC*wz-wz*IB*wy))/IA;out[11]=(tby-(wz*IA*wx-wx*IC*wz))/IB;out[12]=(tbz-(wx*IB*wy-wy*IA*wx))/IC;
+}
+function rk4(s,p,dt){const {k1,k2,k3,k4,tmp}=F;
+  deriv(s,p,k1);for(let i=0;i<13;i++)tmp[i]=s[i]+.5*dt*k1[i];deriv(tmp,p,k2);for(let i=0;i<13;i++)tmp[i]=s[i]+.5*dt*k2[i];
+  deriv(tmp,p,k3);for(let i=0;i<13;i++)tmp[i]=s[i]+dt*k3[i];deriv(tmp,p,k4);
+  for(let i=0;i<13;i++)s[i]+=dt/6*(k1[i]+2*k2[i]+2*k3[i]+k4[i]);
+  const n=Math.hypot(s[6],s[7],s[8],s[9]);s[6]/=n;s[7]/=n;s[8]/=n;s[9]/=n;}
+function circularState(a0,p){const s=new Float64Array(13);s[0]=a0;s[6]=1;const d=new Float64Array(13);deriv(s,p,d);const v=Math.sqrt(a0*Math.abs(d[3]));s[4]=v;s[12]=v/a0;return s;}
+function shapeAt(cut){const rows=D.shape_table.rows;let i=0;while(i<rows.length-2&&rows[i+1].cut<cut)i++;
+  const a=rows[i],b=rows[i+1],f=Math.max(0,Math.min(1,(cut-a.cut)/(b.cut-a.cut)));
+  const I=a.I.map((r,ii)=>r.map((v,jj)=>v+(b.I[ii][jj]-v)*f)),com=a.com.map((v,k)=>v+(b.com[k]-v)*f);
+  return {I,com,ab:a.ab+(b.ab-a.ab)*f,bc:a.bc+(b.bc-a.bc)*f,frac:a.frac+(b.frac-a.frac)*f,t0:a.t0+(b.t0-a.t0)*f};}
+function surfacePoint(dir,off,ax){const d=unit(dir),p0=sub(off,mul(d,400));
+  const A=(d[0]/ax[0])**2+(d[1]/ax[1])**2+(d[2]/ax[2])**2,B=2*(p0[0]*d[0]/ax[0]**2+p0[1]*d[1]/ax[1]**2+p0[2]*d[2]/ax[2]**2),C=(p0[0]/ax[0])**2+(p0[1]/ax[1])**2+(p0[2]/ax[2])**2-1;
+  const t=(-B-Math.sqrt(B*B-4*A*C))/(2*A);return add(p0,mul(d,t));}
+function setupImpact(cfg){
+  const P=D.params,V=P.dimo_vol,M2=cfg.rho*V,M1=P.M_SYS-M2,[a,b,c]=P.pre_axes;
+  const Ipre=[M2/5*(b*b+c*c),M2/5*(a*a+c*c),M2/5*(a*a+b*b)];
+  const ppre=[G*P.M_SYS,G*M1,M2,P.J2,P.R1,...Ipre];
+  const Pt=P.P_pre_h*HOUR;let lo=1000,hi=1400;
+  for(let i=0;i<80;i++){const m=.5*(lo+hi),s=circularState(m,ppre),Pm=2*Math.PI*m/s[4];if(Pm>Pt)hi=m;else lo=m;}
+  const a0=.5*(lo+hi),s0=circularState(a0,ppre);
+  const U=P.U,E=P.E,m=P.m_dart,EU=dot(E,U);
+  const dv=mul(add(U,mul(E,(cfg.beta-1)*EU)),m/M2);
+  const Dn=unit(P.incoming);let e1=unit(cross(Dn,[0,0,1])),e2=cross(Dn,e1);const ps=cfg.psi*Math.PI/180;
+  const off=add(mul(e1,cfg.off*Math.cos(ps)),mul(e2,cfg.off*Math.sin(ps)));
+  const pt=surfacePoint(Dn,off,P.pre_axes);
+  const J=mul(dv,M2),dL=cross(pt,J);
+  const s1=new Float64Array(s0);s1[3]+=dv[0];s1[4]+=dv[1];s1[5]+=dv[2];
+  const Lb=[Ipre[0]*s1[10]+dL[0],Ipre[1]*s1[11]+dL[1],Ipre[2]*s1[12]+dL[2]];
+  const sh=shapeAt(cfg.cut),rho=cfg.rho;
+  const Iu=sh.I.map(r=>r.map(v=>v*rho)),eg=jacobiEig(Iu),Rp=eg.vec,ev=eg.val;
+  const RpT_L=[0,1,2].map(i=>Rp[0][i]*Lb[0]+Rp[1][i]*Lb[1]+Rp[2][i]*Lb[2]);
+  const q=matToQuat(Rp);s1[6]=q[0];s1[7]=q[1];s1[8]=q[2];s1[9]=q[3];
+  s1[10]=RpT_L[0]/ev[0];s1[11]=RpT_L[1]/ev[1];s1[12]=RpT_L[2]/ev[2];
+  s1[0]+=sh.com[0];s1[1]+=sh.com[1];s1[2]+=sh.com[2];
+  const ppost=[G*P.M_SYS,G*M1,M2,P.J2,P.R1,ev[0],ev[1],ev[2]];
+  const RpFlat=[Rp[0][0],Rp[0][1],Rp[0][2],Rp[1][0],Rp[1][1],Rp[1][2],Rp[2][0],Rp[2][1],Rp[2][2]];
+  return {cfg,M2,M1,a0,s0,s1,ppre,ppost,dv,pt,Rp:RpFlat,com:sh.com,shape:sh,n0:s0[4]/a0,GMeff:s0[4]*s0[4]*a0};
+}
+function measurePeriod(sim,days){const s=new Float64Array(sim.s1),dt=30,n=Math.round(days*DAY/dt);let lon0=Math.atan2(s[1],s[0]),prev=lon0,acc=0;
+  let st=0,sx=0,sy=0,sxx=0,sxy=0;for(let i=1;i<=n;i++){rk4(s,sim.ppost,dt);const l=Math.atan2(s[1],s[0]);let d=l-prev;if(d<-Math.PI)d+=2*Math.PI;if(d>Math.PI)d-=2*Math.PI;acc+=d;prev=l;
+    const t=i*dt;if(t>.5*DAY){st++;sx+=t;sy+=acc;sxx+=t*t;sxy+=t*acc;}}
+  const slope=(st*sxy-sx*sy)/(st*sxx-sx*sx);return 2*Math.PI/slope/HOUR;}
+
+// ---------------- noise for procedural surfaces ----------------
+function h3(i,j,k){let h=Math.imul(i,374761393)+Math.imul(j,668265263)+Math.imul(k,1274126177)|0;h=Math.imul(h^(h>>>13),1274126177);return ((h^(h>>>16))>>>0)/4294967295;}
+function vnoise(x,y,z){const xi=Math.floor(x),yi=Math.floor(y),zi=Math.floor(z),xf=x-xi,yf=y-yi,zf=z-zi;const u=xf*xf*(3-2*xf),v=yf*yf*(3-2*yf),w=zf*zf*(3-2*zf);
+  const L=(a,b,t)=>a+(b-a)*t;
+  return L(L(L(h3(xi,yi,zi),h3(xi+1,yi,zi),u),L(h3(xi,yi+1,zi),h3(xi+1,yi+1,zi),u),v),L(L(h3(xi,yi,zi+1),h3(xi+1,yi,zi+1),u),L(h3(xi,yi+1,zi+1),h3(xi+1,yi+1,zi+1),u),v),w)*2-1;}
+function fbm(x,y,z,o){let s=0,a=.5,f=1;for(let i=0;i<o;i++){s+=a*vnoise(x*f,y*f,z*f);a*=.5;f*=2.03;}return s;}
+let seed=12345;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+
+// ---------------- scene ----------------
+let patch,renderer,scene,camera,controls,phys,sunLight,didy,dimoGrp,dimoMesh,dimoPre,dimoPost,bould,bouldData,dart,lice,hera,flash,flashLight,preOrbit,postOrbit,axesHelper,dustPts,rockPts,stars;
+function rockGeo(){const g=new THREE.IcosahedronGeometry(1,1);const p=g.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i);const f=.75+.5*h3(Math.round(x*97),Math.round(y*97),Math.round(z*97));p.setXYZ(i,x*f,y*f*.8,z*f);}g.computeVertexNormals();return g;}
+function buildDidymos(){
+  const [a,b,c]=D.params.didy_axes;const g=new THREE.IcosahedronGeometry(1,48),p=g.attributes.position,col=new Float32Array(p.count*3);
+  const craters=[];seed=777;for(let i=0;i<26;i++){const u=unit([rnd()*2-1,rnd()*2-1,(rnd()*2-1)*.8]);craters.push([u,.04+.22*rnd()**2]);}
+  for(let i=0;i<p.count;i++){let u=unit([p.getX(i),p.getY(i),p.getZ(i)]);
+    const re=1/Math.sqrt((u[0]/a)**2+(u[1]/b)**2+(u[2]/c)**2);const lat=Math.asin(u[2]);
+    let f=1+.035*Math.exp(-((lat/.16)**2))+.05*fbm(u[0]*2.2,u[1]*2.2,u[2]*2.2,5)+.012*fbm(u[0]*14,u[1]*14,u[2]*14,3);
+    for(const [cu,cr] of craters){const d=Math.acos(Math.min(1,dot(u,cu)))/cr;if(d<1.25)f+=(d<1?-.045*cr*4*(1-d*d):.02*cr*4*(1.25-d)*4*(d-1));}
+    const r=re*f;p.setXYZ(i,u[0]*r,u[1]*r,u[2]*r);const sh=.40+.07*fbm(u[0]*6+5,u[1]*6,u[2]*6,3);col[3*i]=sh*1.02;col[3*i+1]=sh*.98;col[3*i+2]=sh*.93;}
+  g.setAttribute('color',new THREE.BufferAttribute(col,3));g.computeVertexNormals();
+  const m=new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,metalness:0,flatShading:true});
+  const mesh=new THREE.Mesh(g,m);mesh.castShadow=mesh.receiveShadow=true;
+  const grp=new THREE.Group();grp.add(mesh);
+  // boulders
+  const n=420,ib=new THREE.InstancedMesh(rockGeo(),new THREE.MeshStandardMaterial({color:0x6f6a63,roughness:1,flatShading:true}),n);ib.castShadow=true;ib.receiveShadow=true;
+  const M=new THREE.Matrix4(),Q=new THREE.Quaternion(),S=new THREE.Vector3(),Pv=new THREE.Vector3();seed=99;
+  for(let i=0;i<n;i++){const u=unit([rnd()*2-1,rnd()*2-1,rnd()*2-1]);const re=1/Math.sqrt((u[0]/a)**2+(u[1]/b)**2+(u[2]/c)**2);const lat=Math.asin(u[2]);
+    const f=1+.035*Math.exp(-((lat/.16)**2))+.05*fbm(u[0]*2.2,u[1]*2.2,u[2]*2.2,5);const s=3+27*rnd()**4;Pv.set(u[0]*re*f,u[1]*re*f,u[2]*re*f);
+    Q.setFromEuler(new THREE.Euler(rnd()*6,rnd()*6,rnd()*6));S.set(s,s*.8,s*.9);M.compose(Pv,Q,S);ib.setMatrixAt(i,M);}
+  grp.add(ib);return grp;}
+function dimoSurf(u){const [a,b,c]=D.params.pre_axes;const re=1/Math.sqrt((u[0]/a)**2+(u[1]/b)**2+(u[2]/c)**2);return re*(1+.045*fbm(u[0]*2.6+9,u[1]*2.6,u[2]*2.6,5)+.015*fbm(u[0]*11,u[1]*11,u[2]*11,3));}
+function postMap(p,cut,t0){// map a pre-impact surface point to its post-impact position (old body frame)
+  const n=unit(D.params.E_body),ip=D.params.impact_point,pd=dot(ip,n)-cut;const s=dot(p,n);
+  if(cut<=0)return p;
+  if(s>pd-1.5){// crater floor: flattened plane with a shallow bowl and rubbly relief
+    const q=sub(p,mul(n,s-pd));const rc=sub(q,mul(n,pd));const rho=nrm(sub(rc,mul(n,dot(rc,n))));
+    const rel=1.6*fbm(q[0]*.07,q[1]*.07,q[2]*.07,4);const edge=Math.min(1,Math.max(0,(s-pd+1.5)/1.5));
+    const fl=sub(q,mul(n,3.5*Math.max(0,1-(rho/50)**2)-rel));return add(mul(p,1-edge),mul(fl,edge));}
+  const r=nrm(p),th=Math.acos(Math.max(-1,Math.min(1,s/r)))*180/Math.PI;
+  const rim=1-Math.exp(-(pd-s)/7);const t=t0*rim*Math.exp(-Math.max(th-25,0)/43);return mul(p,(r+t*.5)/r);}
+function buildDimorphos(){
+  const g=new THREE.IcosahedronGeometry(1,40),p=g.attributes.position,col=new Float32Array(p.count*3);
+  dimoPre=new Float32Array(p.count*3);dimoPost=new Float32Array(p.count*3);
+  for(let i=0;i<p.count;i++){const u=unit([p.getX(i),p.getY(i),p.getZ(i)]),r=dimoSurf(u);dimoPre.set([u[0]*r,u[1]*r,u[2]*r],3*i);const sh=.38+.06*fbm(u[0]*7,u[1]*7+3,u[2]*7,3);col.set([sh,sh*.97,sh*.93],3*i);}
+  g.setAttribute('color',new THREE.BufferAttribute(col,3));
+  const m=new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,flatShading:true});dimoMesh=new THREE.Mesh(g,m);dimoMesh.castShadow=dimoMesh.receiveShadow=true;
+  dimoGrp=new THREE.Group();dimoGrp.matrixAutoUpdate=false;dimoGrp.add(dimoMesh);
+  // boulders on Dimorphos (power-law sizes, largest ~16 m like Atabaque)
+  const n=900;bould=new THREE.InstancedMesh(rockGeo(),new THREE.MeshStandardMaterial({color:0x6c665f,roughness:1,flatShading:true}),n+6);bould.castShadow=true;bould.receiveShadow=true;
+  bouldData=[];seed=4242;
+  for(let i=0;i<n;i++){const u=unit([rnd()*2-1,rnd()*2-1,rnd()*2-1]);const r=dimoSurf(u);const d=1.6*Math.pow(1-rnd()*.995,-1/2.7);const s=Math.min(d,16)/2;
+    bouldData.push({pre:[u[0]*r,u[1]*r,u[2]*r],s,e:[rnd()*6,rnd()*6,rnd()*6],kind:0});}
+  // crater-floor blocks and the elongated central structure Hera saw (placement illustrative)
+  const n_=unit(D.params.E_body);for(let i=0;i<6;i++){bouldData.push({pre:[0,0,0],s:i==0?1:2+3*rnd(),e:[0,0,rnd()*6],kind:i==0?2:1});}
+  dimoGrp.add(bould);
+  // high-resolution patch around the aim point, so DRACO's final frames resolve metre-scale rubble
+  const ip=unit(D.params.impact_point_center),u0=ip,pe1=unit(cross(u0,[0,0,1])),pe2=cross(u0,pe1),N=150,step=.6,ps0=mul(u0,dimoSurf(u0));
+  const pg=new THREE.PlaneGeometry(1,1,2*N,2*N),pa=pg.attributes.position,pc=new Float32Array(pa.count*3);
+  for(let i=0;i<pa.count;i++){const gx=pa.getX(i)*2*N*step,gy=pa.getY(i)*2*N*step;const u=unit(add(ps0,add(mul(pe1,gx),mul(pe2,gy))));const rr=dimoSurf(u)+.35+.9*fbm(u[0]*60,u[1]*60,u[2]*60,4)+.25*fbm(u[0]*220,u[1]*220,u[2]*220,2);
+    pa.setXYZ(i,u[0]*rr,u[1]*rr,u[2]*rr);const sh=.36+.06*fbm(u[0]*90,u[1]*90,u[2]*90,3);pc.set([sh,sh*.97,sh*.93],3*i);}
+  pg.setAttribute('color',new THREE.BufferAttribute(pc,3));pg.computeVertexNormals();
+  patch=new THREE.Group();const pm=new THREE.Mesh(pg,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,side:THREE.DoubleSide}));pm.receiveShadow=pm.castShadow=true;patch.add(pm);
+  const nb=1400,pb=new THREE.InstancedMesh(rockGeo(),new THREE.MeshStandardMaterial({color:0x6a655f,roughness:1,flatShading:true}),nb);pb.castShadow=pb.receiveShadow=true;
+  const M=new THREE.Matrix4(),Q=new THREE.Quaternion(),S=new THREE.Vector3(),Pv=new THREE.Vector3();seed=555;
+  for(let i=0;i<nb;i++){const gx=(rnd()*2-1)*N*step*.95,gy=(rnd()*2-1)*N*step*.95;const u=unit(add(ps0,add(mul(pe1,gx),mul(pe2,gy))));const d=.35*Math.pow(1-rnd()*.999,-1/2.4),s=Math.min(d,6)/2;
+    const rr=dimoSurf(u)+.35+.9*fbm(u[0]*60,u[1]*60,u[2]*60,4);Pv.set(u[0]*rr,u[1]*rr,u[2]*rr);Q.setFromEuler(new THREE.Euler(rnd()*6,rnd()*6,rnd()*6));S.set(s,s*.75,s*.9);M.compose(Pv,Q,S);pb.setMatrixAt(i,M);}
+  patch.add(pb);dimoGrp.add(patch);
+  return dimoGrp;}
+let lastBlend=-1,lastCut=-1,TV=null,shapeDone=false;
+// time at which each crater vertex is excavated: from the HH launch-time law t(x), x = distance from the impact axis
+function tlOf(x){const hx=D.hh.x,ht=D.hh.tl;if(x<=hx[0])return ht[0];for(let k=1;k<hx.length;k++)if(hx[k]>=x){const f=(x-hx[k-1])/(hx[k]-hx[k-1]);return ht[k-1]+(ht[k]-ht[k-1])*f;}return ht[ht.length-1]*(x/hx[hx.length-1])**1.7;}
+function updateDimoShape(t){const cut=sim?sim.cfg.cut:D.params.cut,t0=sim?sim.shape.t0:D.params.blanket_t0;
+  const p=dimoMesh.geometry.attributes.position,n=unit(D.params.E_body),ip=sim?sim.pt:D.params.impact_point,pd=dot(D.params.impact_point,n)-cut;
+  if(cut!==lastCut){for(let i=0;i<p.count;i++){const q=postMap([dimoPre[3*i],dimoPre[3*i+1],dimoPre[3*i+2]],cut,t0);dimoPost.set(q,3*i);}
+    TV=new Float32Array(p.count);for(let i=0;i<p.count;i++){const v=[dimoPre[3*i],dimoPre[3*i+1],dimoPre[3*i+2]];const s=dot(v,n);
+      if(s>pd-1.5){const rel=sub(v,ip);const rho=nrm(sub(rel,mul(n,dot(rel,n))));TV[i]=tlOf(Math.max(rho,1));}else TV[i]=-1;}
+    lastCut=cut;lastBlend=-1;shapeDone=false;}
+  if(t<=0){if(lastBlend===0)return;lastBlend=0;shapeDone=false;p.array.set(dimoPre);p.needsUpdate=true;dimoMesh.geometry.computeVertexNormals();setBoulders(0,cut,t0);return;}
+  if(shapeDone&&t>4*HOUR)return;
+  if(Math.abs(t-lastBlend)<Math.max(.05,t*.01)&&t<4*HOUR)return;lastBlend=t;
+  const gb=t>4*HOUR?1:1-Math.exp(-t/2400);
+  for(let i=0;i<p.count;i++){const tv=TV[i];const b=t>4*HOUR?1:tv>=0?Math.min(1,Math.max(0,(t-tv)/Math.max(30,.6*tv))):gb;
+    const o=3*i;p.array[o]=dimoPre[o]+(dimoPost[o]-dimoPre[o])*b;p.array[o+1]=dimoPre[o+1]+(dimoPost[o+1]-dimoPre[o+1])*b;p.array[o+2]=dimoPre[o+2]+(dimoPost[o+2]-dimoPre[o+2])*b;}
+  p.needsUpdate=true;dimoMesh.geometry.computeVertexNormals();setBoulders(gb,cut,t0);shapeDone=t>4*HOUR;}
+function setBoulders(bl,cut,t0){
+  const M=new THREE.Matrix4(),Q=new THREE.Quaternion(),S=new THREE.Vector3(),Pv=new THREE.Vector3();
+  const n=unit(D.params.E_body),ip=D.params.impact_point,pd=dot(ip,n)-cut,e1=unit(cross(n,[0,0,1])),e2=cross(n,e1),ctr=add(sub(ip,mul(n,dot(ip,n))),mul(n,pd-2.5));
+  bouldData.forEach((B,i)=>{let pos,sc=B.s;
+    if(B.kind===0){const pp=postMap(B.pre,cut,t0);pos=add(B.pre,mul(sub(pp,B.pre),bl));if(dot(B.pre,n)>pd-2)sc*=Math.max(0,1-bl*3);}
+    else if(B.kind===1){pos=add(ctr,add(mul(e1,(i%3-1)*18),mul(e2,((i>>1)%3-1)*14)));sc*=bl;}
+    else{pos=add(ctr,mul(n,1.5));sc=bl;}
+    Pv.set(...pos);Q.setFromEuler(new THREE.Euler(...B.e));
+    if(B.kind===2){Q.setFromUnitVectors(new THREE.Vector3(1,0,0),new THREE.Vector3(...e1));S.set(17*sc+1e-3,4.5*sc+1e-3,4*sc+1e-3);}else S.set(sc+1e-3,sc*.8+1e-3,sc*.9+1e-3);
+    M.compose(Pv,Q,S);bould.setMatrixAt(i,M);});bould.instanceMatrix.needsUpdate=true;}
+function buildDART(){const g=new THREE.Group();
+  const bus=new THREE.Mesh(new THREE.BoxGeometry(1.3,1.2,1.3),new THREE.MeshStandardMaterial({color:0xc9a23a,metalness:.6,roughness:.35}));g.add(bus);
+  const pm=new THREE.MeshStandardMaterial({color:0x1b2b52,metalness:.3,roughness:.5,side:THREE.DoubleSide});
+  for(const sgn of [-1,1]){const w=new THREE.Mesh(new THREE.BoxGeometry(8.5,.04,2.4),pm);w.position.set(sgn*(0.65+4.25),0,0);g.add(w);}
+  const ant=new THREE.Mesh(new THREE.CylinderGeometry(.5,.5,.06,32),new THREE.MeshStandardMaterial({color:0xdddddd,roughness:.6}));ant.position.set(0,.65,0);g.add(ant);
+  const cam=new THREE.Mesh(new THREE.CylinderGeometry(.11,.11,.5,16),new THREE.MeshStandardMaterial({color:0x222222}));cam.rotation.x=Math.PI/2;cam.position.set(0,0,.85);g.add(cam);
+  return g;}
+function buildSmallSC(span,color){const g=new THREE.Group();g.add(new THREE.Mesh(new THREE.BoxGeometry(span*.2,span*.2,span*.3),new THREE.MeshStandardMaterial({color,metalness:.5,roughness:.4})));
+  const pm=new THREE.MeshStandardMaterial({color:0x1b2b52,side:THREE.DoubleSide});for(const s of [-1,1]){const w=new THREE.Mesh(new THREE.BoxGeometry(span*.4,span*.01,span*.18),pm);w.position.set(s*span*.3,0,0);g.add(w);}return g;}
+function initScene(){
+  const cv=$('cv');renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true,logarithmicDepthBuffer:true,preserveDrawingBuffer:true});
+  renderer.setPixelRatio(Math.min(2,window.devicePixelRatio||1));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  renderer.outputEncoding=THREE.sRGBEncoding;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.0;
+  scene=new THREE.Scene();scene.background=new THREE.Color(0x000000);
+  camera=new THREE.PerspectiveCamera(40,1,.5,5e9);camera.up.set(0,1,0);
+  phys=new THREE.Group();phys.rotation.x=-Math.PI/2;scene.add(phys);
+  controls=new THREE.OrbitControls(camera,cv);controls.enableDamping=true;controls.dampingFactor=.08;controls.minDistance=20;controls.maxDistance=3e8;
+  controls.addEventListener('start',()=>{userCam=true;});
+  scene.add(new THREE.AmbientLight(0x404650,.10));
+  sunLight=new THREE.DirectionalLight(0xfff6ea,2.1);sunLight.castShadow=true;sunLight.shadow.mapSize.set(2048,2048);
+  const sc=sunLight.shadow.camera;sc.left=-1600;sc.right=1600;sc.top=1600;sc.bottom=-1600;sc.near=1000;sc.far=12000;sunLight.shadow.bias=-.0004;
+  phys.add(sunLight);phys.add(sunLight.target);
+  didy=buildDidymos();phys.add(didy);phys.add(buildDimorphos());
+  dart=buildDART();phys.add(dart);lice=buildSmallSC(1,0xbbbbbb);phys.add(lice);hera=buildSmallSC(10,0xc0c4c8);phys.add(hera);
+  flash=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex(),color:0xffe2b0,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true}));phys.add(flash);
+  flashLight=new THREE.PointLight(0xffd7a0,0,4000,1.5);phys.add(flashLight);
+  // orbit lines
+  const circ=[];for(let i=0;i<=256;i++){const a=i/256*2*Math.PI;circ.push(new THREE.Vector3(Math.cos(a),Math.sin(a),0));}
+  preOrbit=new THREE.Line(new THREE.BufferGeometry().setFromPoints(circ),new THREE.LineDashedMaterial({color:0x8a929c,dashSize:30,gapSize:22,transparent:true,opacity:.7}));phys.add(preOrbit);
+  postOrbit=new THREE.Line(new THREE.BufferGeometry().setAttribute('position',new THREE.BufferAttribute(new Float32Array(3*400),3)),new THREE.LineBasicMaterial({color:0x6aa9e0,transparent:true,opacity:.85}));phys.add(postOrbit);
+  axesHelper=new THREE.AxesHelper(140);axesHelper.visible=false;dimoGrp.add(axesHelper);
+  // stars
+  const sp=[],sc2=[];seed=31;for(let i=0;i<5000;i++){const u=unit([rnd()*2-1,rnd()*2-1,rnd()*2-1]);sp.push(u[0]*4e9,u[1]*4e9,u[2]*4e9);const b=.25+.75*rnd()**6;sc2.push(b,b,b*(.9+.2*rnd()));}
+  const sg=new THREE.BufferGeometry();sg.setAttribute('position',new THREE.Float32BufferAttribute(sp,3));sg.setAttribute('color',new THREE.Float32BufferAttribute(sc2,3));
+  stars=new THREE.Points(sg,new THREE.PointsMaterial({size:1.6,sizeAttenuation:false,vertexColors:true,depthWrite:false}));scene.add(stars);
+  // particles
+  const mk=(n,size)=>{const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(3*n),3));g.setAttribute('color',new THREE.BufferAttribute(new Float32Array(3*n),3));
+    const pts=new THREE.Points(g,new THREE.PointsMaterial({size,sizeAttenuation:false,vertexColors:true,transparent:true,opacity:.9,blending:THREE.AdditiveBlending,depthWrite:false}));pts.frustumCulled=false;phys.add(pts);return pts;};
+  dustPts=mk(42000,1.7);rockPts=mk(2500,4);
+  onResize();window.addEventListener('resize',onResize);
+}
+function glowTex(){const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d');const g=x.createRadialGradient(64,64,0,64,64,64);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(.2,'rgba(255,220,170,.8)');g.addColorStop(1,'rgba(255,140,60,0)');x.fillStyle=g;x.fillRect(0,0,128,128);return new THREE.CanvasTexture(c);}
+function onResize(){const v=$('cv');const w=v.clientWidth,h=v.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
+
+// ---------------- simulation state ----------------
+let sim=null,simT=-20,state=new Float64Array(13),running=true,speedIdx=2,camMode='draco',userCam=false,heraSpawned=false;
+const SPEEDS=[.05,.25,1,4,15,60,300,1200,3600,14400,86400,345600];
+const spdLabel=s=>s<1?`${s}×`:s<60?`${s} s/s`:s<3600?`${s/60} min/s`:s<86400?`${s/3600} h/s`:`${s/86400} d/s`;
+function dimoAt(t,out){// position, velocity, rotation (body->inertial), for current sim
+  if(t<0){const n=sim.n0,c=Math.cos(n*t),s=Math.sin(n*t);out.r=[sim.a0*c,sim.a0*s,0];out.v=[-sim.s0[4]*s,sim.s0[4]*c,0];out.R=[c,-s,0,s,c,0,0,0,1];out.w=[0,0,n];out.post=false;}
+  else{out.r=[state[0],state[1],state[2]];out.v=[state[3],state[4],state[5]];out.R=quatR([state[6],state[7],state[8],state[9]],new Array(9));out.w=[state[10],state[11],state[12]];out.post=true;}
+  return out;}
+// map a point from the old (pre-impact) body frame into the inertial frame
+function bodyToWorld(Dm,p){if(!Dm.post)return add(Dm.r,mv(Dm.R,p));const q=mtv(sim.Rp,sub(p,sim.com));return add(Dm.r,mv(Dm.R,q));}
+function dirToWorld(Dm,d){if(!Dm.post)return mv(Dm.R,d);return mv(Dm.R,mtv(sim.Rp,d));}
+// ---------------- ejecta particles ----------------
+let NP=0,X,Vv,A,TL,ST,BX,BETA,SZ,VL;
+function initParticles(n){NP=n;X=new Float64Array(3*n);Vv=new Float64Array(3*n);A=new Float64Array(3*n);TL=new Float64Array(n);ST=new Int8Array(n);BX=new Float64Array(3*n);BETA=new Float64Array(n);SZ=new Float64Array(n);VL=new Float64Array(n);
+  const hh=D.hh;seed=2024;const lv=hh.v.map(Math.log10);const lo=-2,hi=Math.log10(1500);
+  for(let i=0;i<n;i++){const target=lo+(hi-lo)*(i+rnd())/n;let k=0,best=1e9;for(let j=0;j<lv.length;j++){const d=Math.abs(lv[j]-target);if(d<best){best=d;k=j;}}
+    VL[i]=hh.v[k]*(1+.06*(rnd()-.5));TL[i]=Math.max(.02,hh.tl[k]*(1+.2*(rnd()-.5)));BX[3*i]=hh.x[k]*.9;BX[3*i+1]=rnd()*2*Math.PI;
+    const big=rnd()<.25;SZ[i]=big?Math.pow(10,-3+3.5*rnd()):Math.pow(10,-6+3*rnd());BETA[i]=5.7e-4/(2500*SZ[i]);ST[i]=0;}
+}
+function resetParticles(){for(let i=0;i<NP;i++)ST[i]=0;heraSpawned=false;}
+function launch(i,Dm){const P=D.params,n=unit(P.E_body),e1=unit(cross(n,[0,0,1])),e2=cross(n,e1),ph=BX[3*i+1],x=BX[3*i];
+  const al=Math.atan(Math.hypot(Math.tan(47.4*Math.PI/180)*Math.cos(ph),Math.tan(66.5*Math.PI/180)*Math.sin(ph)))+.08*(h3(i,7,3)-.5);
+  const rad=add(mul(e1,Math.cos(ph)),mul(e2,Math.sin(ph)));const pb=add(sim.pt,mul(rad,x));const db=add(mul(n,Math.cos(al)),mul(rad,Math.sin(al)));
+  const pw=bodyToWorld(Dm,pb),dw=dirToWorld(Dm,db),wv=Dm.post?mv(Dm.R,Dm.w):[0,0,Dm.w[2]];const rr=sub(pw,Dm.r);
+  const vw=add(add(Dm.v,mul(dw,VL[i])),cross(wv,rr));X[3*i]=pw[0];X[3*i+1]=pw[1];X[3*i+2]=pw[2];Vv[3*i]=vw[0];Vv[3*i+1]=vw[1];Vv[3*i+2]=vw[2];ST[i]=1;A[3*i]=A[3*i+1]=A[3*i+2]=NaN;}
+function herm(D0,D1,t0,t1,t){const h=t1-t0;if(h<=0)return [D1.r,D1.v];const s=(t-t0)/h,s2=s*s,s3=s2*s;const a=2*s3-3*s2+1,b=s3-2*s2+s,c=-2*s3+3*s2,d=s3-s2;
+  const r=[0,1,2].map(k=>a*D0.r[k]+b*h*D0.v[k]+c*D1.r[k]+d*h*D1.v[k]);const v=[0,1,2].map(k=>((6*s2-6*s)*D0.r[k]+(3*s2-4*s+1)*h*D0.v[k]+(-6*s2+6*s)*D1.r[k]+(3*s2-2*s)*h*D1.v[k])/h);return [r,v];}
+// scratch Hermite coefficients for the current step (allocation-free inner loop)
+const HC=new Float64Array(12);let HT0=0,HH=1;
+function hset(D0,D1,t0,t1){HT0=t0;HH=Math.max(t1-t0,1e-9);for(let k=0;k<3;k++){HC[k]=D0.r[k];HC[3+k]=D0.v[k]*HH;HC[6+k]=D1.r[k];HC[9+k]=D1.v[k]*HH;}}
+const HR=new Float64Array(3),HV=new Float64Array(3),AC=new Float64Array(3);
+function hev(t){const s=Math.min(1,Math.max(0,(t-HT0)/HH)),s2=s*s,s3=s2*s,a=2*s3-3*s2+1,b=s3-2*s2+s,c=-2*s3+3*s2,d=s3-s2,da=6*s2-6*s,db=3*s2-4*s+1,dc=-6*s2+6*s,dd=3*s2-2*s;
+  for(let k=0;k<3;k++){HR[k]=a*HC[k]+b*HC[3+k]+c*HC[6+k]+d*HC[9+k];HV[k]=(da*HC[k]+db*HC[3+k]+dc*HC[6+k]+dd*HC[9+k])/HH;}}
+const PP={GM1:0,GM2:0,J2:0,R1:0,sx:0,sy:0,sz:0,gt:0,gs:0};
+function pacc(x,y,z,t,beta){hev(t);const r2=x*x+y*y+z*z,rr=Math.sqrt(r2),zr2=z*z/r2,k=-1.5*PP.J2*PP.GM1*PP.R1*PP.R1/(r2*r2*rr),g1=PP.GM1/(r2*rr);
+  let ax=-g1*x+k*x*(1-5*zr2),ay=-g1*y+k*y*(1-5*zr2),az=-g1*z+k*z*(3-5*zr2);
+  const ex=x-HR[0],ey=y-HR[1],ez=z-HR[2],e2=ex*ex+ey*ey+ez*ez,g2=PP.GM2/(e2*Math.sqrt(e2)),rd=Math.hypot(HR[0],HR[1],HR[2]),gi=PP.GM2/(rd*rd*rd);
+  ax+=-g2*ex-gi*HR[0];ay+=-g2*ey-gi*HR[1];az+=-g2*ez-gi*HR[2];
+  const xs=x*PP.sx+y*PP.sy+z*PP.sz,sr=PP.gs*beta;ax+=PP.gt*(3*xs*PP.sx-x)-sr*PP.sx;ay+=PP.gt*(3*xs*PP.sy-y)-sr*PP.sy;az+=PP.gt*(3*xs*PP.sz-z)-sr*PP.sz;
+  AC[0]=ax;AC[1]=ay;AC[2]=az;}
+function stepParticles(t0,t1,D0,D1,sunDir,gt,gs){
+  const P=D.params,[da,,dc]=P.didy_axes,ax=P.post_axes,hill=P.hill_m,R=D1.R,wD=2*Math.PI/(P.didy_P_h*HOUR);
+  PP.GM1=G*sim.M1;PP.GM2=G*sim.M2;PP.J2=P.J2;PP.R1=P.R1;PP.sx=sunDir[0];PP.sy=sunDir[1];PP.sz=sunDir[2];PP.gt=gt;PP.gs=gs;
+  const GM1=PP.GM1,GM2=PP.GM2,ia0=1/(ax[0]*ax[0]),ia1=1/(ax[1]*ax[1]),ia2=1/(ax[2]*ax[2]),ida=1/(da*da),idc=1/(dc*dc);
+  hset(D0,D1,t0,t1);
+  for(let i=0;i<NP;i++){let st=ST[i];if(st===0&&TL[i]<t1){launch(i,TL[i]<t0?D0:herm2(D0,D1,t0,t1,TL[i]));st=1;}
+    const o=3*i;
+    if(st===1){let t=Math.max(t0,TL[i]);let x=X[o],y=X[o+1],z=X[o+2],vx=Vv[o],vy=Vv[o+1],vz=Vv[o+2],b=BETA[i];let guard=0;
+      while(t<t1&&guard<240){guard++;hev(t);const dx=x-HR[0],dy=y-HR[1],dz=z-HR[2],dd=Math.sqrt(dx*dx+dy*dy+dz*dz),r=Math.sqrt(x*x+y*y+z*z);
+        const vr=Math.hypot(vx-HV[0],vy-HV[1],vz-HV[2])+1e-9,vm=Math.hypot(vx,vy,vz)+1e-9;
+        let h=Math.min(.035*dd/vr,.035*r/vm,.012*Math.sqrt(dd*dd*dd/GM2),.01*Math.sqrt(r*r*r/GM1));h=Math.max(h,.002);if(guard===240)h=t1-t;h=Math.min(h,t1-t);
+        if(Number.isNaN(A[o])){pacc(x,y,z,t,b);A[o]=AC[0];A[o+1]=AC[1];A[o+2]=AC[2];}
+        vx+=.5*h*A[o];vy+=.5*h*A[o+1];vz+=.5*h*A[o+2];x+=h*vx;y+=h*vy;z+=h*vz;t+=h;pacc(x,y,z,t,b);vx+=.5*h*AC[0];vy+=.5*h*AC[1];vz+=.5*h*AC[2];A[o]=AC[0];A[o+1]=AC[1];A[o+2]=AC[2];
+        const ed=(x*x+y*y)*ida+z*z*idc;if(ed<1){st=3;const ang=-wD*t,c=Math.cos(ang),s=Math.sin(ang),k=1/Math.sqrt(ed);BX[o]=(c*x-s*y)*k;BX[o+1]=(s*x+c*y)*k;BX[o+2]=z*k;break;}
+        hev(t);const qx=x-HR[0],qy=y-HR[1],qz=z-HR[2];const b0=R[0]*qx+R[3]*qy+R[6]*qz,b1=R[1]*qx+R[4]*qy+R[7]*qz,b2=R[2]*qx+R[5]*qy+R[8]*qz;const e=b0*b0*ia0+b1*b1*ia1+b2*b2*ia2;
+        if(t-TL[i]>45&&e<1){st=2;const k=1/Math.sqrt(e);BX[o]=b0*k;BX[o+1]=b1*k;BX[o+2]=b2*k;break;}
+        if(r>hill){st=4;break;}}
+      X[o]=x;X[o+1]=y;X[o+2]=z;Vv[o]=vx;Vv[o+1]=vy;Vv[o+2]=vz;ST[i]=st;}
+    else if(st===4){const h=t1-t0,a=gs*BETA[i];// beyond the Hill sphere: radiation pressure only
+      Vv[o]-=a*sunDir[0]*h;Vv[o+1]-=a*sunDir[1]*h;Vv[o+2]-=a*sunDir[2]*h;X[o]+=Vv[o]*h;X[o+1]+=Vv[o+1]*h;X[o+2]+=Vv[o+2]*h;if(Math.abs(X[o])+Math.abs(X[o+1])+Math.abs(X[o+2])>8e8)ST[i]=5;}}
+}
+function herm2(D0,D1,t0,t1,t){const [r,v]=herm(D0,D1,t0,t1,t);return {r,v,R:D1.R,w:D1.w,post:D1.post};}
+function spawnHera(){if(!D.boulders)return;const s=D.boulders.state;for(let i=0;i<NP;i++)if(ST[i]===1||ST[i]===4)ST[i]=5;
+  let k=0;for(let i=0;i<NP&&k<s.length;i++){if(ST[i]!==5)continue;const o=3*i;X[o]=s[k][0];X[o+1]=s[k][1];X[o+2]=s[k][2];Vv[o]=s[k][3];Vv[o+1]=s[k][4];Vv[o+2]=s[k][5];SZ[i]=1+3*h3(k,1,1);BETA[i]=0;TL[i]=-1e12;ST[i]=1;A[o]=NaN;k++;}heraSpawned=true;}
+// ---------------- advancing time ----------------
+function sunAt(t){const d=Math.max(0,Math.min(D.sun.length-1,Math.floor(t/DAY)));const s=D.sun[d],rh=D.rh_au[d]*D.params.au;return {dir:s,gt:D.params.gm_sun/rh**3,gs:D.params.gm_sun/rh**2};}
+function advance(dt){// advance simT by dt (seconds)
+  const t0=simT,t1=simT+dt;const D0=dimoAt(t0,{});
+  if(t1>0){let t=Math.max(t0,0);if(t0<=0){state.set(sim.s1);}
+    const hmax=t>40*DAY?60:20;while(t<t1){const h=Math.min(hmax,t1-t);rk4(state,sim.ppost,h);t+=h;}}
+  const D1=dimoAt(t1,{});
+  if(t1>0&&t1<40*DAY){const S=sunAt(t1);stepParticles(Math.max(t0,0),t1,t0<0?dimoAt(0,{}):D0,D1,S.dir,S.gt,S.gs);}
+  else if(t1>=40*DAY&&t0<40*DAY){for(let i=0;i<NP;i++)if(ST[i]===1||ST[i]===4)ST[i]=5;}
+  if(t1>=1490*DAY&&!heraSpawned)spawnHera();
+  if(heraSpawned&&t1>=1490*DAY){const S=sunAt(t1);stepParticles(t0,t1,D0,D1,S.dir,S.gt,S.gs);}
+  simT=t1;}
+let ff=null;
+function goto(T,opts={}){if(T<simT||(simT>=0&&T<0)||opts.reset){simT=Math.min(T,-1e-3);resetParticles();state.set(sim.s0);if(T<0){simT=T;return;}}
+  if(T<=simT){return;}ff={T,start:simT};$('busy').style.display='block';}
+function ffWork(){if(!ff)return;const t0=performance.now();
+  while(performance.now()-t0<28&&simT<ff.T){const rem=ff.T-simT;let h;
+    if(simT<0)h=Math.min(rem,-simT);else if(simT<300)h=.5;else if(simT<3*HOUR)h=8;else if(simT<2*DAY)h=60;else if(simT<40*DAY)h=240;else h=1800;
+    if(simT>=40*DAY&&simT<1489*DAY){h=Math.min(rem,1489*DAY-simT,3*DAY);}
+    advance(Math.min(h,rem));}
+  const f=(simT-ff.start)/(ff.T-ff.start);$('busybar').style.width=(100*f).toFixed(1)+'%';$('busytxt').textContent=`Integrating to ${fmtT(ff.T)} …`;
+  if(simT>=ff.T-1e-6){ff=null;$('busy').style.display='none';}}
+// ---------------- formatting ----------------
+function fmtT(t){const s=t<0?'−':'+',a=Math.abs(t);if(a<DAY){const h=Math.floor(a/HOUR),m=Math.floor(a%HOUR/60),sec=a%60;return `T ${s}${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${sec.toFixed(a<60?1:0).padStart(a<60?4:2,'0')}`;}
+  return `T ${s}${(a/DAY).toFixed(a<10*DAY?2:1)} days`;}
+function fmtUTC(t){const d=new Date(T_IMPACT+t*1000);return d.toISOString().replace('T',' ').slice(0,19)+' UTC';}
+const fx=(v,d=0)=>v.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+// timeline mapping
+const TLs=[[-180,0,.08],[0,HOUR,.3],[HOUR,DAY,.52],[DAY,40*DAY,.76],[40*DAY,1530*DAY,1]];
+function t2s(t){let prev=0;for(const [a,b,e] of TLs){if(t<=b){const f=(t-a)/(b-a);return prev+(e-prev)*(a<=0?f:Math.log(1+9*f)/Math.log(10));}prev=e;}return 1;}
+function s2t(s){let prev=0;for(const [a,b,e] of TLs){if(s<=e){const f=(s-prev)/(e-prev);return a<=0?a+(b-a)*f:a+(b-a)*(Math.pow(10,f)-1)/9;}prev=e;}return 1530*DAY;}
+// ---------------- cameras & render ----------------
+const v3=a=>new THREE.Vector3(a[0],a[2],-a[1]);// physics -> three
+let lastTarget=null;
+function dartPos(t){const ip=bodyToWorld(dimoAt(0,{}),sim.pt);return add(ip,mul(D.params.U,t));}
+function licePos(t){const D167=sim._D167;const U=D.params.U,Uh=unit(U),sd=sunAt(0).dir,perp=unit(sub(sd,mul(Uh,dot(sd,Uh))));return add(add(D167,mul(perp,58600)),mul(U,t-167));}
+function setCamMode(m,auto){camMode=m;$('cam').value=m;userCam=false;controls.enabled=(m==='orbit'||m==='system');const Dm=dimoAt(simT,{});
+  if(m==='orbit'){const p=v3(Dm.r);camera.fov=40;const sd=sunAt(Math.max(simT,0)).dir,side=unit(add(cross([0,0,1],Dm.r),mul(sd,nrm(Dm.r)*.9)));let c=add(Dm.r,mul(side,560));if(nrm(c)<900)c=add(Dm.r,mul(side,-560));camera.position.copy(v3(c)).add(new THREE.Vector3(0,200,0));controls.target.copy(p);lastTarget=p.clone();}
+  if(m==='system'){camera.fov=40;const s=v3(sunAt(Math.max(0,simT)).dir);camera.position.copy(s.multiplyScalar(2600)).add(new THREE.Vector3(0,1500,0));controls.target.set(0,0,0);lastTarget=null;}
+  camera.updateProjectionMatrix();}
+function updateCamera(Dm){const p=v3(Dm.r);
+  if(camMode==='orbit'){if(lastTarget){const d=p.clone().sub(lastTarget);camera.position.add(d);controls.target.add(d);}lastTarget=p.clone();controls.update();}
+  else if(camMode==='system'){controls.update();}
+  else if(camMode==='draco'){const t=Math.min(simT,-.05);camera.fov=0.29;camera.position.copy(v3(dartPos(t)));camera.lookAt(p);camera.updateProjectionMatrix();if(simT>=0)setCamMode('orbit',true);}
+  else if(camMode==='lice'){if(!sim._D167)return;camera.fov=5;camera.position.copy(v3(licePos(Math.max(simT,-60))));camera.lookAt(p);camera.updateProjectionMatrix();}
+  else if(camMode==='earth'){camera.fov=simT>2*DAY?22:1.2;camera.position.copy(v3(D.earth.earth_dir).multiplyScalar(simT>2*DAY?4e7:1.2e6));camera.lookAt(0,0,0);camera.updateProjectionMatrix();}
+  else if(camMode==='hera'){camera.fov=5.5;camera.position.copy(v3(heraDir(simT)).multiplyScalar(29000));camera.lookAt(0,0,0);camera.updateProjectionMatrix();}
+  else if(camMode==='custom'&&customView){camera.fov=customView.fov;camera.position.copy(v3(customView.pos));camera.lookAt(v3(customView.at||[0,0,0]));camera.updateProjectionMatrix();}
+}
+const tmpM=new THREE.Matrix4();
+function render(){const Dm=dimoAt(simT,{});
+  // Dimorphos transform
+  let Mw;if(!Dm.post){const R=Dm.R;tmpM.set(R[0],R[1],R[2],Dm.r[0],R[3],R[4],R[5],Dm.r[1],R[6],R[7],R[8],Dm.r[2],0,0,0,1);}
+  else{const R=Dm.R,Rp=sim.Rp;const M=[0,0,0,0,0,0,0,0,0];for(let i=0;i<3;i++)for(let j=0;j<3;j++)M[3*i+j]=R[3*i]*Rp[3*j]+R[3*i+1]*Rp[3*j+1]+R[3*i+2]*Rp[3*j+2];
+    const tc=mv(M,sim.com);tmpM.set(M[0],M[1],M[2],Dm.r[0]-tc[0],M[3],M[4],M[5],Dm.r[1]-tc[1],M[6],M[7],M[8],Dm.r[2]-tc[2],0,0,0,1);}
+  dimoGrp.matrix.copy(tmpM);dimoGrp.matrixWorldNeedsUpdate=true;
+  updateDimoShape(simT);
+  didy.rotation.z=2*Math.PI*simT/(D.params.didy_P_h*HOUR);patch.visible=simT<0;
+  const S=sunAt(Math.max(simT,0));sunLight.position.set(S.dir[0]*6000,S.dir[1]*6000,S.dir[2]*6000);sunLight.target.position.set(0,0,0);
+  // spacecraft
+  dart.visible=simT<0&&simT>-400&&camMode!=='draco';if(dart.visible){const p=dartPos(simT);dart.position.set(...p);const u=v3(D.params.U).normalize();dart.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),new THREE.Vector3(D.params.U[0],D.params.U[1],D.params.U[2]).normalize());}
+  lice.visible=simT>-200&&simT<900&&!!sim._D167;if(lice.visible)lice.position.set(...licePos(simT));
+  hera.visible=simT>1480*DAY&&camMode!=='hera'&&camMode!=='custom';if(hera.visible)hera.position.set(...mul(heraDir(simT),29000));
+  // flash
+  const ft=simT;if(ft>=0&&ft<4){const k=Math.exp(-ft/.35);flash.visible=true;const ip=bodyToWorld(Dm,sim.pt);flash.position.set(...ip);flash.scale.setScalar(30+400*(1-Math.exp(-ft*3)));flash.material.opacity=k;flashLight.position.set(...ip);flashLight.intensity=60*k;}else{flash.visible=false;flashLight.intensity=0;}
+  // orbits
+  preOrbit.visible=$('t-orbit').checked;preOrbit.scale.setScalar(sim.a0);preOrbit.computeLineDistances?.();
+  postOrbit.visible=$('t-orbit').checked&&simT>0;if(postOrbit.visible&&Math.abs(simT-orbT)>(simT<2*DAY?600:6*HOUR)&&!ff)orbitPath();
+  // particles
+  const dp=dustPts.geometry.attributes.position.array,dc=dustPts.geometry.attributes.color.array,rp=rockPts.geometry.attributes.position.array,rc=rockPts.geometry.attributes.color.array;
+  let nd=0,nr=0;const show=$('t-dust').checked;const wD=2*Math.PI/(D.params.didy_P_h*HOUR);
+  for(let i=0;i<NP;i++){const st=ST[i];if(!show||st===0||st===5)continue;const o=3*i;let p;
+    if(st===1||st===4)p=[X[o],X[o+1],X[o+2]];else if(st===2){if(SZ[i]<.05)continue;p=add(Dm.r,mv(Dm.R,[BX[o],BX[o+1],BX[o+2]]));}else{if(SZ[i]<.05)continue;const a=wD*simT,c=Math.cos(a),s=Math.sin(a);p=[c*BX[o]-s*BX[o+1],s*BX[o]+c*BX[o+1],BX[o+2]];}
+    const lv=Math.max(0,Math.min(1,(Math.log10(VL[i])+2)/5));
+    if(SZ[i]>.3&&nr<2500){rp.set(p,3*nr);const b=st>=2&&st<4?.25:.9;rc.set([.85*b,.8*b,.72*b],3*nr);nr++;}
+    else if(nd<42000){dp.set(p,3*nd);const b=st===4?.5:st>=2?.12:.75;dc.set([(.62+.25*lv)*b,(.68-.04*lv)*b,(.8-.35*lv)*b],3*nd);nd++;}}
+  dustPts.geometry.setDrawRange(0,nd);rockPts.geometry.setDrawRange(0,nr);dustPts.geometry.attributes.position.needsUpdate=dustPts.geometry.attributes.color.needsUpdate=true;rockPts.geometry.attributes.position.needsUpdate=rockPts.geometry.attributes.color.needsUpdate=true;
+  updateCamera(Dm);axesHelper.visible=$('t-axes').checked;
+  renderer.render(scene,camera);labels(Dm);}
+function labels(Dm){const L=$('labels');if(!$('t-lab').checked){L.innerHTML='';return;}const W=renderer.domElement.clientWidth,H=renderer.domElement.clientHeight;
+  const items=[['Didymos',[0,0,0]],['Dimorphos',Dm.r]];if(dart.visible)items.push(['DART',dartPos(simT)]);if(hera.visible)items.push(['Hera',hera.position.toArray()]);
+  L.innerHTML=items.map(([n,p])=>{const v=v3(p).project(camera);if(v.z>1||v.x<-1.1||v.x>1.1||v.y<-1.1||v.y>1.1)return '';return `<div class="lab" style="left:${((v.x+1)/2*W).toFixed(0)}px;top:${((1-v.y)/2*H).toFixed(0)}px">${n}</div>`;}).join('');}
+// ---------------- telemetry ----------------
+function telemetry(){const Dm=dimoAt(simT,{});const r=nrm(Dm.r),v=nrm(Dm.v);const a=1/(2/r-v*v/sim.GMeff),P=2*Math.PI*Math.sqrt(a**3/sim.GMeff);
+  $('L-period').textContent=`${(P/HOUR).toFixed(3)} h`;$('L-sep').textContent=`${fx(r,0)} m`;$('L-vel').textContent=`${(v*100).toFixed(2)} cm/s`;
+  const w=nrm(Dm.w);$('L-w').textContent=`${(w*180/Math.PI*3600).toFixed(1)} °/h`;$('L-spin').textContent=`${(2*Math.PI/w/HOUR).toFixed(2)} h`;
+  const xb=Dm.post?[Dm.R[0],Dm.R[3],Dm.R[6]]:[Dm.R[0],Dm.R[3],Dm.R[6]],zb=[Dm.R[2],Dm.R[5],Dm.R[8]],rh=unit(Dm.r);
+  $('L-lib').textContent=`${(Math.acos(Math.min(1,Math.abs(dot(xb,rh))))*180/Math.PI).toFixed(1)}°`;$('L-tilt').textContent=`${(Math.acos(Math.max(-1,Math.min(1,zb[2])))*180/Math.PI).toFixed(0)}°`;
+  $('L-range').textContent=simT<0?`${fx(nrm(sub(dartPos(simT),bodyToWorld(Dm,sim.pt)))/1000,2)} km`:'impacted';
+  const c=[0,0,0,0,0,0];for(let i=0;i<NP;i++)c[ST[i]]++;
+  $('L-ej').innerHTML=`<dt>Waiting to launch</dt><dd>${fx(c[0])}</dd><dt>In flight</dt><dd>${fx(c[1])}</dd><dt>Fell back on Dimorphos</dt><dd>${fx(c[2])}</dd><dt>Hit Didymos</dt><dd>${fx(c[3])}</dd><dt>Escaped (tail)</dt><dd>${fx(c[4]+c[5])}</dd>`;
+  $('tplus').textContent=fmtT(simT);$('utc').textContent=fmtUTC(simT);$('L-say').textContent=$('phase').textContent=phaseText();
+  if(!dragging)$('tslider').value=Math.round(1000*t2s(simT));}
+function phaseText(){const t=simT;
+  if(t<-2)return 'DART closes at 6.14 km/s. The camera is DRACO, DART\'s narrow-angle imager, which has a 0.29° field of view.';
+  if(t<0)return 'Final seconds: Dimorphos fills DRACO\'s view. The last full frame was taken 2 s before impact, 12 km out.';
+  if(t<3)return 'Impact: 10.9 GJ is delivered. The fastest ejecta leave at more than 1 km/s.';
+  if(t<400)return 'The ejecta cone opens to about 125°–140°. LICIACube passes 58.6 km away at T+167 s.';
+  if(t<3*HOUR)return 'Crater growth in the gravity regime. Slow ejecta keep launching for many minutes. The struck face flattens.';
+  if(t<5*DAY)return 'About 65% of the ejecta falls back on Dimorphos within days. The orbit is now 11.377 h, 33 minutes shorter.';
+  if(t<40*DAY)return 'Radiation pressure sweeps fine dust anti-sunward into a tail. Hubble tracked it for 18.5 days.';
+  if(t<1480*DAY)return 'Dimorphos, now elongated, tumbles chaotically, rolling about its long axis. Watch the short-axis tilt.';
+  return 'November 2026: Hera arrives. The crater spans the struck face, Dimorphos is tumbling, and boulders still orbit the pair.';}
+// ---------------- results tab ----------------
+function buildResults(){const P=D.params,E=D.ejecta,sp=D.spin_hera,ref=D.ref;
+  const ba=[['','Before','After'],['Orbit period','11.9215 h','11.3674 h'],['Separation','1,189 m','1,152 m'],['Dimorphos mass','2.70 × 10⁹ kg',`${((P.M2-E['mass_escaped system']-E['mass_hit Didymos'])/1e9).toFixed(3)} × 10⁹ kg*`],
+   ['Dimorphos shape a/b','1.06 (oblate)','1.31 (prolate)'],['Dimorphos spin',`11.92 h, locked`,`chaotic, ${sp.period_equiv_h_p05.toFixed(1)}–${sp.period_equiv_h_p95.toFixed(1)} h*`],['Didymos spin','2.2603891 h','2.260440 h']];
+  $('ba').innerHTML=`<thead><tr>${ba[0].map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>`+ba.slice(1).map(r=>`<tr><td>${r[0]}</td><td class="n">${r[1]}</td><td class="n">${r[2]}</td></tr>`).join('')+`</tbody>`;
+  $('ba').insertAdjacentHTML('afterend','<p class="small" id="ba-note">* model estimate. The rest are measured. New mass = 2.70 × 10⁹ kg minus the ejecta that escaped or landed on Didymos in the simulation. The spin range is the 5th–95th percentile of the instantaneous spin period around Hera\'s arrival.</p>');
+  const rows=[['Post-impact period (h)','11.377 ± 0.004',ref.P30.toFixed(4),'cal'],['Eccentricity','0.0274 ± 0.0015',ref.e30.toFixed(4),'pred'],['Apsidal precession (°/d)','6.7 ± 0.2',ref.prec30.toFixed(2),'cal'],
+   ['Separation after (m)','1152 ± 18',fx(ref.a30,0),'pred'],['β (M = 2.7 × 10⁹ kg)','2.1 ± 0.3',P.beta.toFixed(2),'cal'],['Heliocentric Δv (µm/s)','−11.7 ± 1.3',E.dV_helio_alongtrack_um_s.toFixed(1),'pred'],
+   ['Heliocentric β⊙','2.0 ± 0.3',E.beta_helio_sim.toFixed(2),'pred'],['Escaping momentum fraction κ','0.95',E.kappa_escape.toFixed(3),'pred'],['Escaped ejecta (10⁷ kg)','0.85–2.2 (lower limits)',(E['mass_escaped system']/1e7).toFixed(2),'pred'],
+   ['Transient crater radius (m)','32–48',E.crater_R_transient.toFixed(0),'pred'],['Dimorphos b/c after','1.2 ± 0.2',D.shape_table.rows.find(r=>Math.abs(r.cut-32.5)<.01)?.bc?.toFixed(2)||'1.17','pred'],
+   ['Volume displaced','≈13% (SPH)',`${(100*D.shape_table.rows.find(r=>r.cut===32.5)?.frac||11.4).toFixed(1)}%`,'pred'],['Spin predictability','< 1 day',`${(24/Math.max(...D.lyap.map(l=>l.lyap_per_day))).toFixed(0)}–${(24/Math.min(...D.lyap.map(l=>l.lyap_per_day))).toFixed(0)} h e-fold`,'pred'],
+   ['Didymos spin change (s)','+0.18 ± 0.03',`${E.didymos_dP_from_ejecta_s.toFixed(3)} from ejecta`,'pred']];
+  $('cmp').innerHTML='<thead><tr><th>Quantity</th><th>Measured</th><th>Model</th></tr></thead><tbody>'+rows.map(r=>`<tr><td>${r[0]}${r[3]==='cal'?' <span class="small">(fitted)</span>':''}</td><td class="n">${r[1]}</td><td class="n">${r[2]}</td></tr>`).join('')+'</tbody>';
+  $('cmp').insertAdjacentHTML('afterend',`<p class="small">Didymos's measured 0.18 s slow-down can't come from the ejecta landing on it, which spins it up by ${Math.abs(E.didymos_dP_from_ejecta_s).toFixed(3)} s. It needs about ${E.didymos_equatorial_bulge_needed_mm.toFixed(0)} mm of equatorial bulging, consistent with Ďurech et al.'s reshaping explanation.</p>`);
+  const tot=E['mass_re-accreted on Dimorphos']+E['mass_escaped system']+E['mass_hit Didymos']+E['mass_still orbiting at day 30'];
+  const fr=[['Fell back on Dimorphos',E['mass_re-accreted on Dimorphos']],['Escaped the system',E['mass_escaped system']],['Hit Didymos',E['mass_hit Didymos']],['Still orbiting at day 30',E['mass_still orbiting at day 30']]];
+  $('fate').innerHTML=fr.map(([n,m])=>`<div class="barrow"><span>${n}</span><span><i style="width:${(100*m/fr[0][1]).toFixed(1)}%"></i></span><span>${(m/1e6).toFixed(1)} Mt</span></div>`).join('')+`<p class="small">Mt = 10⁶ kg. Simulated total ${(tot/1e7).toFixed(1)} × 10⁷ kg. Re-accretion takes a median of ${E.reaccretion_time_median_h.toFixed(1)} h, but 10% takes more than ${E.reaccretion_time_p90_h.toFixed(0)} h.</p>`;
+  const b=D.boulders;if(b)$('bould-note').textContent=`${b.n_alive} of ${fx(b.n_launched)} simulated slow boulders (${(100*b.survival_curve['1460']).toFixed(2)}%) are still orbiting four years on, at a median ${b.dist_km_median.toFixed(0)} km from the pair (10% within ${b.dist_km_p10.toFixed(0)} km). Hera reports hundreds, some 7–10 km out.`;
+  const ens=D.ensemble;$('ens').innerHTML='<thead><tr><th>Offset</th><th>Dir.</th><th>β</th><th>e</th><th>Tumbling at Hera</th></tr></thead><tbody>'+ens.map(e=>`<tr><td class="n">${e.off} m</td><td class="n">${e.psi}°</td><td class="n">${e.beta.toFixed(2)}</td><td class="n">${e.e30.toFixed(4)}</td><td class="n">${Math.round(100*e.tumble_frac_late)}% of time</td></tr>`).join('')+'</tbody>';
+  charts();}
+function charts(){const day=D.ref.daily;
+  const draw=(id,fn)=>{const s=$(id);const go=()=>{const W=s.clientWidth,H=s.clientHeight;if(W>0)s.innerHTML=fn(W,H);};new ResizeObserver(go).observe(s);go();};
+  draw('ch-tilt',(W,H)=>{const l=34,r=8,t=8,b=22,x=d=>l+(W-l-r)*d/day[day.length-1][0],y=v=>t+(H-t-b)*(1-v/180);
+    let path='';day.forEach((d,i)=>{path+=`${i?'L':'M'}${x(d[0]).toFixed(1)},${y(d[5]).toFixed(1)}`;});for(let i=day.length-1;i>=0;i--)path+=`L${x(day[i][0]).toFixed(1)},${y(day[i][4]).toFixed(1)}`;
+    return `<path d="${path}Z" fill="#6aa9e0" opacity=".55"/>`+[0,90,180].map(v=>`<line x1="${l}" x2="${W-r}" y1="${y(v)}" y2="${y(v)}" stroke="#232b36"/><text x="${l-6}" y="${y(v)+4}" text-anchor="end">${v}°</text>`).join('')+
+      [0,365,730,1095,1460].map(d=>`<text x="${x(d)}" y="${H-5}" text-anchor="middle">${W<520&&d%730?'':d===0?'impact':'yr '+d/365}</text>`).join('');});
+  draw('ch-spin',(W,H)=>{const l=34,r=8,t=8,b=22,x=d=>l+(W-l-r)*d/day[day.length-1][0],y=p=>t+(H-t-b)*(1-(p-6)/(18-6));const Pp=11.9215;
+    let path='';day.forEach((d,i)=>{path+=`${i?'L':'M'}${x(d[0]).toFixed(1)},${y(Math.min(18,Pp/d[1])).toFixed(1)}`;});for(let i=day.length-1;i>=0;i--)path+=`L${x(day[i][0]).toFixed(1)},${y(Math.max(6,Pp/day[i][3])).toFixed(1)}`;
+    return `<path d="${path}Z" fill="#c9b79c" opacity=".55"/><line x1="${l}" x2="${W-r}" y1="${y(Pp)}" y2="${y(Pp)}" stroke="#ff5a43" stroke-dasharray="5 4"/>`+[6,12,18].map(v=>`<text x="${l-6}" y="${y(v)+4}" text-anchor="end">${v} h</text>`).join('')+
+      [0,365,730,1095,1460].map(d=>`<text x="${x(d)}" y="${H-5}" text-anchor="middle">${W<520&&d%730?'':d===0?'impact':'yr '+d/365}</text>`).join('');});
+  draw('ch-beta',(W,H)=>{const l=34,r=10,t=10,b=26,x=rho=>l+(W-l-r)*(rho-1200)/(3300-1200),y=bb=>t+(H-t-b)*(1-(bb-1)/(5-1));const P=D.params,V=P.dimo_vol,U=P.U,E=P.E,EU=dot(E,U);
+    const bf=rho=>1+((rho*V/P.m_dart)*P.dvT-U[1])/(EU*E[1]);let pth='';for(let rho=1200;rho<=3300;rho+=25)pth+=`${rho===1200?'M':'L'}${x(rho).toFixed(1)},${y(bf(rho)).toFixed(1)}`;
+    const pts=[[1435,'Song 2026'],[1552,'Makadia 2026'],[2400,'pre-Hera assumption']];
+    return `<path d="${pth}" fill="none" stroke="#ff5a43" stroke-width="2"/>`+[1,2,3,4,5].map(v=>`<text x="${l-6}" y="${y(v)+4}" text-anchor="end">${v}</text>`).join('')+
+      [1500,2000,2500,3000].map(v=>`<text x="${x(v)}" y="${H-8}" text-anchor="middle">${v}</text>`).join('')+pts.map(([rho,n],i)=>`<circle cx="${x(rho)}" cy="${y(bf(rho))}" r="4" fill="#e8e6e1"/><text x="${x(rho)+7}" y="${y(bf(rho))+(i===0?16:i===1?-8:-8)}">${W<420&&i===0?'':n}</text>`).join('')+`<text x="${W-r}" y="${t+10}" text-anchor="end">density kg/m³ →</text>`;});
+  draw('ch-surv',(W,H)=>{const c=D.boulders?.survival_curve;if(!c)return '';const ks=Object.keys(c).map(Number);const l=40,r=10,t=10,b=24,x=d=>l+(W-l-r)*Math.log10(d)/Math.log10(1500),y=f=>t+(H-t-b)*(1-(Math.log10(f)+3)/3);
+    let pth='';ks.forEach((k,i)=>pth+=`${i?'L':'M'}${x(k).toFixed(1)},${y(c[k]).toFixed(1)}`);
+    return `<path d="${pth}" fill="none" stroke="#c9b79c" stroke-width="2"/>`+ks.map(k=>`<circle cx="${x(k)}" cy="${y(c[k])}" r="3" fill="#c9b79c"/>`).join('')+[[1,'100%'],[.1,'10%'],[.01,'1%'],[.001,'0.1%']].map(([f,n])=>`<text x="${l-6}" y="${y(f)+4}" text-anchor="end">${n}</text>`).join('')+
+      [[1,'1 d'],[10,'10 d'],[100,'100 d'],[1460,'4 yr']].map(([d,n])=>`<text x="${x(d)}" y="${H-6}" text-anchor="middle">${n}</text>`).join('');});
+}
+// ---------------- controls ----------------
+const cfgDefault=()=>({rho:Math.round(D.params.rho2),beta:+D.params.beta.toFixed(2),off:D.params.offset,psi:D.params.psi,cut:+D.params.cut.toFixed(1),n:24000});
+let cfg=null;
+function syncCtl(){$('c-rho').value=cfg.rho;$('c-beta').value=cfg.beta;$('c-off').value=cfg.off;$('c-psi').value=cfg.psi;$('c-cut').value=cfg.cut;$('c-n').value=cfg.n;outs();}
+function outs(){const c=readCtl();$('o-rho').textContent=`${c.rho} kg/m³`;$('o-beta').textContent=c.beta.toFixed(2);$('o-off').textContent=`${c.off} m`;$('o-psi').textContent=`${c.psi}°`;$('o-cut').textContent=`${c.cut} m`;$('o-n').textContent=fx(c.n);
+  const P=D.params,M=c.rho*P.dimo_vol,U=P.U,E=P.E,EU=dot(E,U);const dvT=(P.m_dart/M)*(U[1]+(c.beta-1)*EU*E[1]);const sh=shapeAt(c.cut);
+  $('derived').innerHTML=`<dt>Dimorphos mass</dt><dd>${(M/1e9).toFixed(2)} × 10⁹ kg</dd><dt>Along-track Δv</dt><dd>${(dvT*1e3).toFixed(3)} mm/s</dd><dt>Shape after (a/b, b/c)</dt><dd>${sh.ab.toFixed(2)}, ${sh.bc.toFixed(2)}</dd><dt>Volume displaced</dt><dd>${(100*sh.frac).toFixed(1)}%</dd><dt>Period after (10-day fit)</dt><dd id="d-per">${sim&&sim._Pm?`${sim._Pm.toFixed(3)} h (${((sim._Pm-11.921493)*60).toFixed(1)} min)`:'apply to compute'}</dd>`;}
+const readCtl=()=>({rho:+$('c-rho').value,beta:+$('c-beta').value,off:+$('c-off').value,psi:+$('c-psi').value,cut:+$('c-cut').value,n:+$('c-n').value});
+function applyCfg(c,keepT){cfg=c;sim=setupImpact(c);sim._Pm=measurePeriod(sim,10);const Dm=dimoAt(0,{});state.set(sim.s1);
+  // Dimorphos position at T+167 s for LICIACube's geometry
+  const s=new Float64Array(sim.s1);for(let i=0;i<167;i++)rk4(s,sim.ppost,1);sim._D167=[s[0],s[1],s[2]];
+  state.set(sim.s0);if(NP!==c.n)initParticles(c.n);resetParticles();lastCut=-1;lastBlend=-1;
+  // post-impact orbit path (one orbit ahead from the impact state)
+  const pos=postOrbit.geometry.attributes.position.array;const s2=new Float64Array(sim.s1);const per=sim._Pm*HOUR;for(let i=0;i<400;i++){pos.set([s2[0],s2[1],s2[2]],3*i);for(let k=0;k<6;k++)rk4(s2,sim.ppost,per/399/6);}postOrbit.geometry.attributes.position.needsUpdate=true;
+  outs();}
+// ---------------- UI wiring ----------------
+let dragging=false;
+function initUI(){
+  document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id==='p-'+b.dataset.p));}));
+  const chips=[['DART approach',-20,'draco',2],['Impact',-1.5,'orbit',1],['LICIACube flyby',150,'lice',3],['+1 hour',HOUR,'orbit',6],['+1 day',DAY,'system',8],['Hubble, +18 days',18.5*DAY,'earth',9],['Hera, Nov 2026',1499*DAY,'hera',8]];
+  $('chips').innerHTML=chips.map((c,i)=>`<button class="chip" data-i="${i}">${c[0]}</button>`).join('');
+  $('chips').querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{const c=chips[+b.dataset.i];goto(c[1]);pendingCam=c[2];speedIdx=c[3];$('spd').textContent=spdLabel(SPEEDS[speedIdx]);running=true;$('play').textContent='❚❚';}));
+  $('play').addEventListener('click',()=>{running=!running;$('play').textContent=running?'❚❚':'▶';});
+  $('slower').addEventListener('click',()=>{speedIdx=Math.max(0,speedIdx-1);$('spd').textContent=spdLabel(SPEEDS[speedIdx]);});
+  $('faster').addEventListener('click',()=>{speedIdx=Math.min(SPEEDS.length-1,speedIdx+1);$('spd').textContent=spdLabel(SPEEDS[speedIdx]);});
+  const ts=$('tslider');ts.addEventListener('input',()=>{dragging=true;$('tplus').textContent=fmtT(s2t(ts.value/1000));});ts.addEventListener('change',()=>{dragging=false;goto(s2t(ts.value/1000));});
+  $('cam').addEventListener('change',e=>setCamMode(e.target.value));
+  ['c-rho','c-beta','c-off','c-psi','c-cut','c-n'].forEach(id=>$(id).addEventListener('input',outs));
+  $('apply').addEventListener('click',()=>{applyCfg(readCtl());goto(-1.5,{reset:true});pendingCam='orbit';speedIdx=1;$('spd').textContent=spdLabel(SPEEDS[speedIdx]);running=true;});
+  $('reset').addEventListener('click',()=>{cfg=cfgDefault();syncCtl();});
+  window.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;if(e.code==='Space'){e.preventDefault();$('play').click();}});
+}
+function heraDir(t){const sd=sunAt(Math.max(t,0)).dir;const az=Math.atan2(sd[1],sd[0])+0.5,th=124*Math.PI/180;return [Math.sin(th)*Math.cos(az),Math.sin(th)*Math.sin(az),Math.cos(th)];}
+let customView=null;
+let orbT=-1e9;function orbitPath(){orbT=simT;const pos=postOrbit.geometry.attributes.position.array;const s2=new Float64Array(state);const per=sim._Pm*HOUR;for(let i=0;i<400;i++){pos.set([s2[0],s2[1],s2[2]],3*i);for(let k=0;k<4;k++)rk4(s2,sim.ppost,per/399/4);}postOrbit.geometry.attributes.position.needsUpdate=true;}
+let pendingCam=null,lastFrame=performance.now(),telT=0;
+function loop(now){const dtw=Math.min(.1,(now-lastFrame)/1000);lastFrame=now;
+  if(ff)ffWork();else if(running){let dt=dtw*SPEEDS[speedIdx];if(simT<0&&simT+dt>0&&SPEEDS[speedIdx]>1)dt=-simT+1e-3;// never skip the impact moment
+    let left=dt;while(left>0){const h=Math.min(left,simT<5?.02:simT<300?.5:simT<3*HOUR?10:simT<40*DAY?120:1800);advance(h);left-=h;}if(simT>1530*DAY){simT=1530*DAY;running=false;$('play').textContent='▶';}}
+  if(pendingCam&&!ff){setCamMode(pendingCam);pendingCam=null;}
+  render();if(now-telT>120){telemetry();telT=now;}
+  requestAnimationFrame(loop);}
+window.dartSim={rockSize:(n)=>{rockPts.material.size=n;},view:(pos,fov,at)=>{customView={pos,fov,at};camMode='custom';controls.enabled=false;},dimo:()=>dimoAt(simT,{}),earthDir:()=>D.earth.earth_dir,sunDir:()=>sunAt(Math.max(simT,0)).dir,heraDir:()=>heraDir(simT),impactPt:()=>bodyToWorld(dimoAt(simT,{}),sim.pt),proj:(p)=>{const v=v3(p).project(camera);return [v.x,v.y,v.z,camera.position.toArray(),camera.fov];},craterNormal:()=>dirToWorld(dimoAt(simT,{}),unit(D.params.E_body)),goto:(T,cam)=>{goto(T);pendingCam=cam||null;},setCam:setCamMode,pause:()=>{running=false;},play:()=>{running=true;},
+  get t(){return simT},get busy(){return !!ff},get sim(){return sim},state:()=>Array.from(state),speed:i=>{speedIdx=i;}};
+async function start(){D=await loadData();$('phase').textContent='Building the scene…';
+  initScene();initUI();cfg=cfgDefault();syncCtl();applyCfg(cfg);buildResults();
+  const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(reduce){running=false;$('play').textContent='▶';goto(167);pendingCam='lice';}else{simT=-20;setCamMode('draco');}
+  $('spd').textContent=spdLabel(SPEEDS[speedIdx]);requestAnimationFrame(loop);}
+start().catch(e=>{$('phase').textContent='Could not start: '+e.message;console.error(e);});
+}
+</script>
+</body>
+</html>
