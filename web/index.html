@@ -92,7 +92,10 @@ ul.src li{margin:4px 0}
  .clock .phase{display:none}
 }
 @media(prefers-reduced-motion:reduce){.busy .bar i{transition:none}}
+
+.dp-mark{font-family:"Geist",system-ui,sans-serif;font-weight:200;font-size:20px;letter-spacing:-0.01em;line-height:1;text-decoration:none;color:var(--ink);white-space:nowrap;display:inline-block;margin-bottom:12px;pointer-events:auto}.dp-mark .dp-s{color:var(--red)}.dp-mark .dp-n{color:var(--mute)}
 </style>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@200&display=swap" rel="stylesheet">
 </head>
 <body>
 <div class="app">
@@ -100,6 +103,7 @@ ul.src li{margin:4px 0}
   <canvas id="cv" aria-label="3D simulation of the DART impact on Dimorphos"></canvas>
   <div class="labels" id="labels"></div>
   <div class="clock">
+   <a class="dp-mark" href="https://deanpenner.com/" aria-label="deanpenner.com home">dp<span class="dp-s">/</span><span class="dp-n">dart-impact-simulator</span></a>
    <h1>DART → Dimorphos</h1>
    <div class="t" id="tplus">T −00:00:20</div>
    <div class="d" id="utc">2022-09-26 23:14:04 UTC</div>
