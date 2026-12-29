@@ -94,10 +94,38 @@ ul.src li{margin:4px 0}
 @media(prefers-reduced-motion:reduce){.busy .bar i{transition:none}}
 
 .dp-mark{font-family:"Geist",system-ui,sans-serif;font-weight:200;font-size:22px;letter-spacing:-0.01em;line-height:1;text-decoration:none;color:var(--ink);white-space:nowrap;display:inline-block;margin-bottom:12px;pointer-events:auto}.dp-mark .dp-s{color:var(--red)}.dp-mark .dp-n{color:var(--mute)}
+/* Phones, upright or sideways: recommend a computer first. Touch screens only, so small windows on a computer skip it. */
+.phone-note{display:none}
+@media (pointer:coarse) and (max-width:700px),(pointer:coarse) and (max-height:500px){
+ html:not(.phone-ok) body{overflow:hidden}
+ html:not(.phone-ok) body>:not(.phone-note),html:not(.phone-ok) body>:not(.phone-note) *{visibility:hidden!important}
+ html:not(.phone-ok) .phone-note{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:10px;padding:24px 28px;background:var(--bg)}
+ .phone-note .dp-mark{position:absolute;top:24px;left:28px}
+ .phone-note p{margin:0;font-size:18px;color:var(--mute)}
+ .phone-note .phone-h{font-size:30px;line-height:1.15;font-weight:700;letter-spacing:-.02em;color:var(--ink);text-wrap:balance}
+ .phone-note .phone-go{margin-top:14px;padding:12px 24px;font-size:16px;font-weight:600;border:0;background:var(--red);color:#1a0a07}
+ .phone-back{padding:10px 0;font-weight:600;color:var(--ink)}
+}
 </style>
+<script>
+// Phones get a note that recommends a computer. "Continue anyway" opens the simulator for the rest of the visit.
+try{if(sessionStorage.getItem('dart.phoneOk')==='1')document.documentElement.classList.add('phone-ok');}catch(e){}
+const phoneMq=matchMedia("(pointer:coarse) and (max-width:700px),(pointer:coarse) and (max-height:500px)");
+const phoneNoteUp=()=>phoneMq.matches&&!document.documentElement.classList.contains('phone-ok');
+document.addEventListener('click',e=>{if(!e.target.closest('.phone-go'))return;
+  try{sessionStorage.setItem('dart.phoneOk','1');}catch(err){}
+  document.documentElement.classList.add('phone-ok');});
+</script>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@200&display=swap" rel="stylesheet">
 </head>
 <body>
+<div class="phone-note">
+ <a class="dp-mark" href="https://deanpenner.com/" aria-label="deanpenner.com home">dp<span class="dp-s">/</span><span class="dp-n">dart-impact-simulator</span></a>
+ <p class="phone-h">This works best on a computer.</p>
+ <p>It’s cramped on a phone, but you can still try it.</p>
+ <button type="button" class="phone-go">Continue anyway</button>
+ <a class="phone-back" href="https://deanpenner.com/">See my other projects</a>
+</div>
 <div class="app">
  <div class="view" id="view">
   <canvas id="cv" aria-label="3D simulation of the DART impact on Dimorphos"></canvas>
@@ -716,7 +744,8 @@ let customView=null;
 let orbT=-1e9;function orbitPath(){orbT=simT;const pos=postOrbit.geometry.attributes.position.array;const s2=new Float64Array(state);const per=sim._Pm*HOUR;for(let i=0;i<400;i++){pos.set([s2[0],s2[1],s2[2]],3*i);for(let k=0;k<4;k++)rk4(s2,sim.ppost,per/399/4);}postOrbit.geometry.attributes.position.needsUpdate=true;}
 let pendingCam=null,lastFrame=performance.now(),telT=0;
 function loop(now){const dtw=Math.min(.1,(now-lastFrame)/1000);lastFrame=now;
-  if(ff)ffWork();else if(running){let dt=dtw*SPEEDS[speedIdx];if(simT<0&&simT+dt>0&&SPEEDS[speedIdx]>1)dt=-simT+1e-3;// never skip the impact moment
+  if(ff)ffWork();else if(running&&!phoneNoteUp()){// wait behind the phone note
+    let dt=dtw*SPEEDS[speedIdx];if(simT<0&&simT+dt>0&&SPEEDS[speedIdx]>1)dt=-simT+1e-3;// never skip the impact moment
     let left=dt;while(left>0){const h=Math.min(left,simT<5?.02:simT<300?.5:simT<3*HOUR?10:simT<40*DAY?120:1800);advance(h);left-=h;}if(simT>1530*DAY){simT=1530*DAY;running=false;$('play').textContent='▶';}}
   if(pendingCam&&!ff){setCamMode(pendingCam);pendingCam=null;}
   render();if(now-telT>120){telemetry();telT=now;}
