@@ -16,7 +16,9 @@
 [hidden]{display:none!important}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:16px/1.55 var(--body);-webkit-font-smoothing:antialiased;overflow-x:clip}
-.app{max-width:1328px;margin:0 auto;padding:24px clamp(20px,5vw,64px) 40px}
+.app{max-width:1328px;margin:0 auto;padding:26px clamp(20px,5vw,64px) 40px}
+/* The dp/ mark sits where it does on deanpenner.com, on every project, so it never moves. */
+.top{height:22px}.dp-mark{position:absolute;top:26px;left:clamp(20px,5vw,72px)}
 .dp-mark{font:200 22px/1 "Geist",system-ui,sans-serif;letter-spacing:-.01em;text-decoration:none;color:var(--ink);white-space:nowrap}.dp-mark .dp-s{color:var(--red)}.dp-mark .dp-n{color:var(--mute)}
 h1{font:300 clamp(40px,6vw,72px)/1.05 var(--title);text-align:center;text-wrap:balance;margin:44px 0 18px}
 h2{font:300 28px/1.15 var(--title);margin:0 0 16px}
@@ -119,7 +121,7 @@ ul.src{list-style:none;padding:0;margin:0 0 20px;font-size:15px}
 ul.src li{padding:8px 0;border-top:1px solid var(--line)}
 footer{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--mute);border-top:1px solid var(--line);margin-top:88px;padding-top:22px}
 @media(max-width:860px){
- .app{padding-top:16px} h1{margin:28px 0 12px} h2{font-size:25px}
+ h1{margin:28px 0 12px} h2{font-size:25px}
  .view{height:54vh;height:54svh;margin:0 calc(-1*clamp(20px,5vw,64px))} .clock{padding:18px 40px 30px 20px}.clock .t{font-size:30px}
  #chips{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;scrollbar-width:none;margin-bottom:16px;gap:22px} #chips::-webkit-scrollbar{display:none} #chips button{flex:none;min-height:44px}
  .tl{display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:space-between} .track{flex:1 1 calc(100% - 60px);width:auto} #play{flex:none} .speed{margin-left:-8px}
@@ -135,8 +137,7 @@ footer{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-s
 @media (pointer:coarse) and (max-width:700px),(pointer:coarse) and (max-height:500px){
   html:not(.phone-ok) body{overflow:hidden}
   html:not(.phone-ok) body>:not(.phone-note),html:not(.phone-ok) body>:not(.phone-note) *{visibility:hidden!important}
-  html:not(.phone-ok) .phone-note{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:10px;padding:24px 28px;background:var(--bg)}
-  .phone-note .dp-mark{position:absolute;top:24px;left:28px}
+  html:not(.phone-ok) .phone-note{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:10px;padding:24px clamp(20px,5vw,72px);background:var(--bg)}
   .phone-note p{margin:0;font-size:17px;color:var(--mute)}
   .phone-note .phone-h{font:300 36px/1.1 var(--title);color:var(--ink);text-wrap:balance}
   .phone-note .phone-go{margin-top:14px;min-height:46px;padding:0 24px;font-size:15px;font-weight:500;border-radius:999px;background:var(--red);color:#1a0805}
