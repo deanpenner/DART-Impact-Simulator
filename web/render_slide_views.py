@@ -1,6 +1,6 @@
 import asyncio, json, math
 from playwright.async_api import async_playwright
-CLEAN="document.head.insertAdjacentHTML('beforeend','<style id=clean>.rail,.tl,.clock,.labels{display:none!important}.app{grid-template-columns:1fr!important;height:100vh!important}.view{height:100vh!important}body{overflow:hidden!important}</style>');window.dispatchEvent(new Event('resize'));"
+CLEAN="document.head.insertAdjacentHTML('beforeend','<style id=clean>.top,h1,#chips,.phase,.photos,footer,.rail,.tl,.clock,.labels{display:none!important}.app{max-width:none!important;padding:0!important}.view{height:100vh!important;margin:0!important}body{overflow:hidden!important}</style>');window.dispatchEvent(new Event('resize'));"
 D=1503.0*86400
 TSEQ=(1508+15.36/24)*86400
 SHOTS=[

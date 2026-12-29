@@ -6,105 +6,141 @@
 <title>DART Impact Simulator</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@200&family=Jost:wght@300;400&family=Inter:wght@400;500&display=swap" rel="stylesheet">
 <style>
-/* VOICE  work: a flight-dynamics console, precise and calm, every number sourced
-   IDEA   the mission operations screen: a live 3D viewport with a ruled telemetry rail and a mission clock
-   PICTURE the full physics scene itself: Didymos, Dimorphos, DART, ejecta, filling the viewport
-   COLOUR one night palette: space #06080c, panel #0d1117, ink #e8e6e1, impact red #ff5a43, orbit blue #6aa9e0, dust sand #c9b79c
-   TYPE   IBM Plex Sans throughout, tabular figures for telemetry
-   LAYOUT laptop: viewport left, 380px rail right, mission clock top-left, timeline across the viewport foot; phone: clock, viewport, timeline, rail stacked */
-:root{color-scheme:dark;--bg:#06080c;--panel:#0d1117;--panel2:#121821;--line:#232b36;--ink:#e8e6e1;--mute:#9aa3ad;--red:#ff5a43;--blue:#6aa9e0;--sand:#c9b79c;--green:#7cc49a}
+/* A centred title over one wide 3D view, then the readings large and light, then one set of choices.
+   Type and spacing follow Film Tracker: light Jost for titles and numbers, Inter for the rest, thin lines, no boxes.
+   Night palette: space #06080c, ink #e8e6e1, impact red #ff5a43, orbit blue #6aa9e0, dust sand #c9b79c */
+:root{color-scheme:dark;--bg:#06080c;--panel:#0d1117;--line:#1e2530;--edge:#3a4452;--ink:#e8e6e1;--mute:#9aa3ad;--red:#ff5a43;--blue:#6aa9e0;--sand:#c9b79c;--green:#7cc49a;--title:Jost,Inter,sans-serif;--body:Inter,system-ui,"Segoe UI",sans-serif}
 *{box-sizing:border-box;min-width:0}
-html,body{height:100%;margin:0}
-body{background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans",system-ui,sans-serif;overflow:hidden}
-.app{display:grid;grid-template-columns:minmax(0,1fr) 380px;height:100%}
-.view{position:relative;overflow:hidden;background:#000}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 var(--body);-webkit-font-smoothing:antialiased;overflow-x:clip}
+.app{max-width:1328px;margin:0 auto;padding:24px clamp(20px,5vw,64px) 40px}
+.dp-mark{font:200 22px/1 "Geist",system-ui,sans-serif;letter-spacing:-.01em;text-decoration:none;color:var(--ink);white-space:nowrap}.dp-mark .dp-s{color:var(--red)}.dp-mark .dp-n{color:var(--mute)}
+h1{font:300 clamp(40px,6vw,72px)/1.05 var(--title);text-align:center;text-wrap:balance;margin:44px 0 18px}
+h2{font:300 28px/1.15 var(--title);margin:0 0 16px}
+p{margin:0 0 12px;color:#cfd3d8}
+a{color:var(--ink);text-decoration-color:var(--edge);text-underline-offset:3px}
+button,select{font:inherit;color:var(--ink);background:none;border:0;border-radius:0;padding:0;min-height:40px;cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+/* choices are plain words: the chosen one in ink over a short line */
+.words{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 28px}
+.words button{font-size:15px;color:var(--mute);border-bottom:1.5px solid transparent}
+.words button:hover{color:var(--ink)}
+.words button.on{color:var(--ink);border-color:var(--ink)}
+#chips{margin-bottom:24px}
+/* the 3D view */
+.view{position:relative;overflow:hidden;background:#000;height:min(66vh,640px);min-height:360px}
 #cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
-.clock{position:absolute;left:0;top:0;padding:14px 40px 30px 16px;pointer-events:none;text-shadow:0 1px 3px #000;background:radial-gradient(ellipse at 0 0,#000000c0 0,#00000080 45%,transparent 72%)}
-.clock h1{margin:0;font-size:clamp(22px,2.6vw,34px);line-height:1.05;letter-spacing:-.02em;font-weight:700}
-.clock .t{font-size:clamp(20px,2.2vw,30px);font-weight:600;font-variant-numeric:tabular-nums;margin-top:6px}
-.clock .d{color:var(--mute);font-variant-numeric:tabular-nums}
-.clock .phase{margin-top:4px;color:var(--sand);font-weight:500;max-width:46ch}
+.clock{position:absolute;left:0;top:0;padding:22px 60px 40px 24px;pointer-events:none;text-shadow:0 1px 3px #000;background:radial-gradient(ellipse at 0 0,#000000c0 0,#00000080 45%,transparent 72%)}
+.clock .t{font:300 40px/1.05 var(--title);font-variant-numeric:tabular-nums}
+.clock .d{font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums;margin-top:6px}
+.phase{color:var(--sand);text-align:center;margin:20px auto 0;max-width:62ch;min-height:1.55em;text-wrap:balance}
 .labels{position:absolute;inset:0;pointer-events:none}
 .lab{position:absolute;font-size:13px;color:var(--ink);white-space:nowrap;transform:translate(8px,-50%);text-shadow:0 1px 2px #000,0 0 6px #000}
 .lab::before{content:"";position:absolute;left:-8px;top:50%;width:5px;height:1px;background:var(--mute)}
-.busy{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#0d1117ee;border:1px solid var(--line);padding:14px 18px;border-radius:6px;display:none;min-width:240px;text-align:center}
-.busy .bar{height:4px;background:var(--line);margin-top:8px;border-radius:2px;overflow:hidden}
-.busy .bar i{display:block;height:100%;width:0;background:var(--red)}
-.tl{position:absolute;left:0;right:0;bottom:0;padding:10px 14px 12px;background:linear-gradient(transparent,#06080cf2 38%)}
-.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.chips{margin-bottom:8px}
-button,select{font:inherit;color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:6px;min-height:36px;padding:4px 10px;cursor:pointer}
-button:hover,select:hover{border-color:#3a4656}
-button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
-button.on{border-color:var(--red);color:#fff;background:#2a1512}
-.chip{font-size:13px;min-height:32px;padding:3px 9px}
-#play{width:44px;min-height:40px;font-size:16px}
-.spd{font-variant-numeric:tabular-nums;min-width:86px;text-align:center;color:var(--mute);font-size:13px}
-#tslider{flex:1 1 220px;accent-color:var(--red);height:32px}
-.rail{background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;height:100%;overflow:hidden}
-.tabs{display:flex;border-bottom:1px solid var(--line)}
-.tabs button{flex:1;border:0;border-radius:0;background:transparent;min-height:44px;color:var(--mute);border-bottom:2px solid transparent}
-.tabs button.on{color:var(--ink);border-bottom-color:var(--red);background:transparent}
-.pane{padding:14px 16px 28px;overflow-y:auto;flex:1;display:none}
-.pane.on{display:block}
-h2{font-size:17px;margin:18px 0 8px;line-height:1.25}
-h2:first-child{margin-top:2px}
-p{margin:6px 0 10px;color:#cfd3d8}
-.small{font-size:13px;color:var(--mute)}
-.kv{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 12px;font-variant-numeric:tabular-nums}
-.kv dt{color:var(--mute)}
-.kv dd{margin:0;text-align:right;white-space:nowrap}
-.big{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:4px 0 10px}
-.big div{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:8px 10px}
-.big b{display:block;font-size:22px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.15}
-.big span{font-size:13px;color:var(--mute)}
-table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
-th,td{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:top}
-th{color:var(--mute);font-weight:500}
+.busy{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:none;min-width:240px;text-align:center;font:300 20px var(--title);text-shadow:0 0 8px #000}
+.busy .bar{height:8px;background:var(--line);margin-top:12px;border-radius:4px;overflow:hidden}
+.busy .bar i{display:block;height:100%;width:0;background:var(--red);border-radius:4px}
+.tl{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:22px;align-items:center;margin-top:18px}
+#play{width:44px;height:44px;font-size:14px;border-radius:50%;background:var(--ink);color:var(--bg)}
+.speed{display:flex;align-items:center;gap:2px}.speed button{width:32px;font:300 24px/1 var(--title);color:var(--mute)}.speed button:hover{color:var(--ink)}
+.spd{font-variant-numeric:tabular-nums;min-width:74px;text-align:center;font-size:14px}
+select{appearance:none;padding-right:20px;font-size:14px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%239aa3ad' stroke-width='1.4'/%3E%3C/svg%3E") no-repeat right 2px center}
+select option{background:var(--panel)}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:32px;margin:0;background:none;cursor:pointer;display:block}
+input[type=range]::-webkit-slider-runnable-track{height:2px;background:var(--mute)}
+input[type=range]::-moz-range-track{height:2px;background:var(--mute)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;margin-top:-8px;border-radius:50%;background:var(--ink);border:0}
+input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:var(--ink);border:0}
+/* real photos of the moment the simulator is showing */
+.track{position:relative}
+.ticks{position:absolute;left:9px;right:9px;top:26px;height:5px;pointer-events:none}.ticks i{position:absolute;width:1px;height:5px;background:var(--sand);opacity:.75}
+.photos{margin-top:40px}
+.ph-head{display:flex;justify-content:space-between;align-items:baseline;gap:16px;margin-bottom:14px}.ph-head h2{margin:0}
+.ph-nav button{width:44px;height:44px;font:300 26px/1 var(--title);color:var(--mute)}.ph-nav button:hover{color:var(--ink)}
+.strip{display:flex;align-items:flex-start;gap:18px;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:thin;scrollbar-color:var(--edge) transparent;padding:3px 3px 10px;margin:0 -3px}
+.ph{flex:none;width:178px;text-align:left;scroll-snap-align:start;font-size:14px;line-height:1.4;color:var(--mute)}
+.ph img{display:block;width:100%;aspect-ratio:1;object-fit:cover;background:#000;margin-bottom:10px;outline:1px solid var(--line);outline-offset:-1px}
+.ph:hover img{outline-color:var(--mute)}.ph.near img{outline-color:var(--ink)}
+.ph b{display:block;font-weight:500;color:var(--ink);font-variant-numeric:tabular-nums}
+.ph span{display:block;min-height:2.8em}
+.shot{border:0;padding:0;background:var(--bg);color:var(--ink);width:min(1080px,calc(100vw - 32px));max-width:none;max-height:calc(100dvh - 32px);overflow:auto}
+.shot::backdrop{background:#000000d9}
+.shot figure{margin:0}.shot img{display:block;width:100%;height:min(62vh,680px);object-fit:contain;background:#000}
+.shot figcaption{padding:20px 24px 4px}.shot h2{margin:0 0 6px}.shot .when{color:var(--sand);margin:0 0 10px;font-size:15px}.shot p{max-width:70ch}
+.shot-bar{display:flex;flex-wrap:wrap;align-items:center;gap:4px 24px;padding:0 24px 16px;font-size:15px}
+.shot-bar button{min-height:44px}.shot-bar button:hover{text-decoration:underline;text-underline-offset:5px}.shot-bar .go{color:var(--red)}.shot-bar .x{margin-left:auto}
+/* readings: large and light over a thin line */
+.big{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:36px 48px;margin-top:56px}
+.big b{display:block;font:300 clamp(34px,3.8vw,48px)/1.1 var(--title);font-variant-numeric:tabular-nums;white-space:nowrap;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.big span{display:block;font-size:14px;color:var(--mute);margin-top:8px}
+details summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;min-height:48px;font-size:15px}
+details summary::-webkit-details-marker{display:none}
+details summary::after{content:"+";font:300 26px/1 var(--title);color:var(--mute)}
+details[open]>summary::after{content:"\2212"}
+.more{border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-top:44px}
+.tabs{margin:72px 0 44px}
+.tabs button{font:300 24px/1.2 var(--title);min-height:44px}
+.pane{display:none}.pane.on{display:block}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:72px 64px;align-items:start}
+.small{font-size:14px;color:var(--mute)}
+.kv{display:grid;grid-template-columns:minmax(0,1fr) auto;margin:0;font-size:15px;font-variant-numeric:tabular-nums}
+.kv dt,.kv dd{padding:9px 0;border-top:1px solid var(--line)}
+.kv dt{color:var(--mute)}.kv dd{margin:0;text-align:right;white-space:nowrap}
+.more .kv{padding-bottom:18px}.more .two{gap:0 64px}
+table{width:100%;border-collapse:collapse;font-size:14.5px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:9px 12px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}
+th:last-child,td:last-child{padding-right:0}
+th{color:var(--mute);font-weight:400;font-size:13px}
+thead th:not(:first-child){text-align:right}
 td.n{text-align:right;white-space:nowrap}
 .ok{color:var(--green)}
-.fig{position:relative;height:170px;margin:4px 0 6px}
+.fig{position:relative;height:230px;margin:0 0 10px}
 .fig svg{position:absolute;inset:0;width:100%;height:100%}
-svg text{fill:var(--mute);font-size:12px;font-family:"IBM Plex Sans",sans-serif}
-.barrow{display:grid;grid-template-columns:9.5em minmax(0,1fr) 5.2em;gap:8px;align-items:center;font-size:13px;margin:5px 0}
-.barrow i{display:block;height:12px;background:var(--sand);border-radius:2px}
-.barrow span:last-child{text-align:right;font-variant-numeric:tabular-nums}
-label{display:block;font-size:13px;color:var(--mute);margin:12px 0 2px}
-label output{float:right;color:var(--ink);font-variant-numeric:tabular-nums}
-input[type=range]{width:100%;accent-color:var(--red);height:30px}
-.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
-.tog{display:flex;align-items:center;gap:8px;color:var(--ink);font-size:14px;margin:8px 0}
-.tog input{width:18px;height:18px;accent-color:var(--red)}
-a{color:var(--blue)}
-ul.src{padding-left:18px;font-size:13px;color:#cfd3d8}
-ul.src li{margin:4px 0}
-.note{border-left:2px solid var(--sand);padding:2px 0 2px 10px;font-size:13px;color:#cfd3d8}
+svg text{fill:var(--mute);font-size:12px;font-family:var(--body)}
+.barrow{display:grid;grid-template-columns:11em minmax(0,1fr) 5em;gap:14px;align-items:center;font-size:15px;margin:14px 0}
+.barrow span:nth-child(2){background:var(--line);border-radius:7px}
+.barrow i{display:block;height:14px;min-width:14px;background:var(--sand);border-radius:7px}
+.barrow span:last-child{white-space:nowrap;text-align:right;font:300 20px/1.2 var(--title)}
+.dials{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:36px 56px}
+.dials label{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:14px;color:var(--mute)}
+.dials output{font:300 26px/1.2 var(--title);color:var(--ink);white-space:nowrap}
+.btns{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:center;margin:44px 0}
+#apply{background:var(--red);color:#1a0805;font-weight:500;font-size:15px;border-radius:999px;min-height:44px;padding:0 24px}
+#reset{font-size:15px;text-decoration:underline;text-decoration-color:var(--edge);text-underline-offset:5px}
+.togs{display:flex;flex-wrap:wrap;gap:4px 28px;margin-bottom:12px}
+.tog{display:flex;align-items:center;gap:8px;font-size:15px;min-height:40px;cursor:pointer}
+.tog input{width:16px;height:16px;accent-color:var(--ink);margin:0}
+.prose{max-width:72ch;margin:0 auto}
+.prose .more{margin:0;border-top:0}
+ul.src{list-style:none;padding:0;margin:0 0 20px;font-size:15px}
+ul.src li{padding:8px 0;border-top:1px solid var(--line)}
+footer{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--mute);border-top:1px solid var(--line);margin-top:88px;padding-top:22px}
 @media(max-width:860px){
- body{overflow:auto}
- .app{display:block;height:auto}
- .view{height:auto}
- #cv{position:relative;height:56svh;min-height:340px}
- .tl{position:static;background:var(--bg);padding-top:10px}
- .rail{height:auto;border-left:0;border-top:1px solid var(--line)}
- .pane{overflow:visible}
- .clock .phase{display:none}
+ .app{padding-top:16px} h1{margin:28px 0 12px} h2{font-size:25px}
+ .view{height:54vh;height:54svh;margin:0 calc(-1*clamp(20px,5vw,64px))} .clock{padding:18px 40px 30px 20px}.clock .t{font-size:30px}
+ #chips{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;scrollbar-width:none;margin-bottom:16px;gap:22px} #chips::-webkit-scrollbar{display:none} #chips button{flex:none;min-height:44px}
+ .tl{display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:space-between} .track{flex:1 1 calc(100% - 60px);width:auto} #play{flex:none} .speed{margin-left:-8px}
+ .big{grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 24px;margin-top:44px}
+ .two,.dials{grid-template-columns:minmax(0,1fr);gap:52px} .dials{gap:26px} .tabs{margin:56px 0 32px;gap:4px 24px}.tabs button{font-size:21px}
+ .ph{width:150px} .shot img{height:46vh} .shot figcaption{padding:16px 18px 4px} .shot-bar{padding:0 18px 12px}
+ .barrow{grid-template-columns:8.6em minmax(0,1fr) 4.4em;gap:10px;font-size:14px}
+ #cmp th,#cmp td{white-space:normal}
 }
 @media(prefers-reduced-motion:reduce){.busy .bar i{transition:none}}
-
-.dp-mark{font-family:"Geist",system-ui,sans-serif;font-weight:200;font-size:22px;letter-spacing:-0.01em;line-height:1;text-decoration:none;color:var(--ink);white-space:nowrap;display:inline-block;margin-bottom:12px;pointer-events:auto}.dp-mark .dp-s{color:var(--red)}.dp-mark .dp-n{color:var(--mute)}
 /* Phones, upright or sideways: recommend a computer first. Touch screens only, so small windows on a computer skip it. */
 .phone-note{display:none}
 @media (pointer:coarse) and (max-width:700px),(pointer:coarse) and (max-height:500px){
- html:not(.phone-ok) body{overflow:hidden}
- html:not(.phone-ok) body>:not(.phone-note),html:not(.phone-ok) body>:not(.phone-note) *{visibility:hidden!important}
- html:not(.phone-ok) .phone-note{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:10px;padding:24px 28px;background:var(--bg)}
- .phone-note .dp-mark{position:absolute;top:24px;left:28px}
- .phone-note p{margin:0;font-size:18px;color:var(--mute)}
- .phone-note .phone-h{font-size:30px;line-height:1.15;font-weight:700;letter-spacing:-.02em;color:var(--ink);text-wrap:balance}
- .phone-note .phone-go{margin-top:14px;padding:12px 24px;font-size:16px;font-weight:600;border:0;background:var(--red);color:#1a0a07}
- .phone-back{padding:10px 0;font-weight:600;color:var(--ink)}
+  html:not(.phone-ok) body{overflow:hidden}
+  html:not(.phone-ok) body>:not(.phone-note),html:not(.phone-ok) body>:not(.phone-note) *{visibility:hidden!important}
+  html:not(.phone-ok) .phone-note{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:10px;padding:24px 28px;background:var(--bg)}
+  .phone-note .dp-mark{position:absolute;top:24px;left:28px}
+  .phone-note p{margin:0;font-size:17px;color:var(--mute)}
+  .phone-note .phone-h{font:300 36px/1.1 var(--title);color:var(--ink);text-wrap:balance}
+  .phone-note .phone-go{margin-top:14px;min-height:46px;padding:0 24px;font-size:15px;font-weight:500;border-radius:999px;background:var(--red);color:#1a0805}
+  .phone-back{padding:10px 0;color:var(--ink);text-underline-offset:4px}
 }
 </style>
 <script>
@@ -116,7 +152,6 @@ document.addEventListener('click',e=>{if(!e.target.closest('.phone-go'))return;
   try{sessionStorage.setItem('dart.phoneOk','1');}catch(err){}
   document.documentElement.classList.add('phone-ok');});
 </script>
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@200&display=swap" rel="stylesheet">
 </head>
 <body>
 <div class="phone-note">
@@ -127,108 +162,106 @@ document.addEventListener('click',e=>{if(!e.target.closest('.phone-go'))return;
  <a class="phone-back" href="https://deanpenner.com/">See my other projects</a>
 </div>
 <div class="app">
+ <header class="top"><a class="dp-mark" href="https://deanpenner.com/" aria-label="deanpenner.com home">dp<span class="dp-s">/</span><span class="dp-n">dart-impact-simulator</span></a></header>
+ <h1>DART hits Dimorphos</h1>
+ <div class="words" id="chips" role="group" aria-label="Moments"></div>
  <div class="view" id="view">
   <canvas id="cv" aria-label="3D simulation of the DART impact on Dimorphos"></canvas>
   <div class="labels" id="labels"></div>
-  <div class="clock">
-   <a class="dp-mark" href="https://deanpenner.com/" aria-label="deanpenner.com home">dp<span class="dp-s">/</span><span class="dp-n">dart-impact-simulator</span></a>
-   <h1>DART → Dimorphos</h1>
-   <div class="t" id="tplus">T −00:00:20</div>
-   <div class="d" id="utc">2022-09-26 23:14:04 UTC</div>
-   <div class="phase" id="phase">Loading the physics model…</div>
-  </div>
+  <div class="clock"><div class="t" id="tplus">T −00:00:20</div><div class="d" id="utc">2022-09-26 23:14:04 UTC</div></div>
   <div class="busy" id="busy"><div id="busytxt">Loading</div><div class="bar"><i id="busybar"></i></div></div>
-  <div class="tl">
-   <div class="row chips" id="chips"></div>
-   <div class="row">
-    <button id="play" aria-label="Play or pause">❚❚</button>
-    <button id="slower" aria-label="Slower">−</button>
-    <span class="spd" id="spd">1 s/s</span>
-    <button id="faster" aria-label="Faster">+</button>
-    <input id="tslider" type="range" min="0" max="1000" value="0" aria-label="Mission time">
-    <select id="cam" aria-label="Camera">
-     <option value="orbit">Camera: Dimorphos</option>
-     <option value="system">Camera: whole binary</option>
-     <option value="draco">Camera: DART DRACO</option>
-     <option value="lice">Camera: LICIACube LUKE</option>
-     <option value="earth">Camera: from Earth (Hubble)</option>
-     <option value="hera">Camera: Hera AFC</option>
-    </select>
-   </div>
-  </div>
  </div>
- <aside class="rail">
-  <div class="tabs" role="tablist">
-   <button class="on" data-p="live">Live</button><button data-p="data">Results</button><button data-p="ctl">Controls</button><button data-p="about">Method</button>
+ <div class="tl">
+  <button id="play" aria-label="Play or pause">❚❚</button>
+  <div class="track"><input id="tslider" type="range" min="0" max="1000" value="0" aria-label="Mission time"><div class="ticks" id="ticks"></div></div>
+  <div class="speed"><button id="slower" aria-label="Slower">−</button><span class="spd" id="spd">1 s/s</span><button id="faster" aria-label="Faster">+</button></div>
+  <select id="cam" aria-label="Camera">
+     <option value="orbit">Dimorphos</option>
+     <option value="system">whole binary</option>
+     <option value="draco">DART DRACO</option>
+     <option value="lice">LICIACube LUKE</option>
+     <option value="earth">from Earth (Hubble)</option>
+     <option value="hera">Hera AFC</option>
+    </select>
+ </div>
+ <p class="phase" id="phase">Loading the physics model…</p>
+
+ <section class="photos" aria-label="Real photos">
+  <div class="ph-head"><h2>Real photos</h2><div class="ph-nav" id="ph-nav"><button id="ph-prev" aria-label="Scroll photos back">‹</button><button id="ph-next" aria-label="Scroll photos forward">›</button></div></div>
+  <div class="strip" id="strip"></div>
+ </section>
+ <dialog class="shot" id="shot" aria-labelledby="shot-t">
+  <figure><img id="shot-img" alt=""><figcaption><h2 id="shot-t"></h2><p class="when" id="shot-w"></p><p id="shot-d"></p><p class="small">Photo: <span id="shot-c"></span>. <a id="shot-s" target="_blank" rel="noopener">Source</a></p></figcaption></figure>
+  <div class="shot-bar"><button id="shot-prev">Previous</button><button id="shot-next">Next</button><button class="go" id="shot-go">See this moment in the simulator</button><button class="x" id="shot-x">Close</button></div>
+ </dialog>
+
+ <main class="rail">
+  <div class="big">
+   <div><b id="L-period">11.92 h</b><span>Orbit period</span></div>
+   <div><b id="L-sep">1190 m</b><span>Distance to Didymos</span></div>
+   <div><b id="L-spin">11.92 h</b><span>Dimorphos spin</span></div>
+   <div><b id="L-tilt">0°</b><span>Tilt</span></div>
   </div>
-  <section class="pane on" id="p-live">
-   <h2>Telemetry</h2>
-   <div class="big">
-    <div><b id="L-period">11.92 h</b><span>Orbit period (osculating)</span></div>
-    <div><b id="L-sep">1190 m</b><span>Didymos–Dimorphos separation</span></div>
-    <div><b id="L-spin">11.92 h</b><span>Dimorphos spin (equiv. period)</span></div>
-    <div><b id="L-tilt">0°</b><span>Short-axis tilt from orbit pole</span></div>
+  <details class="more"><summary>More readings</summary>
+   <div class="two">
+    <dl class="kv">
+     <dt>Orbital speed</dt><dd id="L-vel"></dd>
+     <dt>Long axis off the Didymos line</dt><dd id="L-lib"></dd>
+     <dt>Spin rate</dt><dd id="L-w"></dd>
+     <dt>Didymos spin</dt><dd>2.2604 h</dd>
+     <dt>DART range</dt><dd id="L-range"></dd>
+    </dl>
+    <dl class="kv" id="L-ej"></dl>
    </div>
-   <dl class="kv">
-    <dt>Orbital speed</dt><dd id="L-vel"></dd>
-    <dt>Long axis vs Didymos line</dt><dd id="L-lib"></dd>
-    <dt>Spin rate |ω|</dt><dd id="L-w"></dd>
-    <dt>Didymos spin</dt><dd>2.2604 h</dd>
-    <dt>DART range</dt><dd id="L-range"></dd>
-   </dl>
-   <h2>Ejecta tracers in this run</h2>
-   <dl class="kv" id="L-ej"></dl>
-   <p class="small">Tracer counts are sampled evenly in launch speed so the slow and fast parts of the plume both show. The mass budget, weighted by the Housen–Holsapple distribution, is under Results.</p>
-   <h2>What you are seeing</h2>
-   <p id="L-say"></p>
+   <p class="small">Tilt is the short axis against the orbit pole. Ejecta counts are tracers, sampled evenly in launch speed; the mass budget is under Results.</p>
+  </details>
+
+  <div class="tabs words" role="group" aria-label="Sections">
+   <button class="on" data-p="ctl">Try your own</button><button data-p="data">Results</button><button data-p="about">Method</button>
+  </div>
+
+  <section class="pane on" id="p-ctl">
+   <div class="dials">
+    <div><label for="c-rho"><span>Density</span><output id="o-rho"></output></label><input type="range" id="c-rho" min="1200" max="3300" step="10"></div>
+    <div><label for="c-beta"><span>Momentum boost β</span><output id="o-beta"></output></label><input type="range" id="c-beta" min="1" max="5" step="0.01"></div>
+    <div><label for="c-off"><span>Aim off centre</span><output id="o-off"></output></label><input type="range" id="c-off" min="0" max="30" step="0.5"></div>
+    <div><label for="c-psi"><span>Off-centre direction</span><output id="o-psi"></output></label><input type="range" id="c-psi" min="0" max="355" step="5"></div>
+    <div><label for="c-cut"><span>Crater depth</span><output id="o-cut"></output></label><input type="range" id="c-cut" min="0" max="40" step="0.5"></div>
+    <div><label for="c-n"><span>Ejecta tracers</span><output id="o-n"></output></label><input type="range" id="c-n" min="4000" max="40000" step="1000"></div>
+   </div>
+   <div class="btns"><button id="apply">Replay the impact</button><button id="reset">Back to the real one</button></div>
+   <details class="more"><summary>What that gives</summary><dl class="kv" id="derived"></dl></details>
+   <details class="more" style="margin-top:0;border-top:0"><summary>Show in the view</summary><div class="togs">
+    <label class="tog"><input type="checkbox" id="t-orbit" checked>Orbits, grey before and blue after</label>
+    <label class="tog"><input type="checkbox" id="t-lab" checked>Labels</label>
+    <label class="tog"><input type="checkbox" id="t-dust" checked>Ejecta</label>
+    <label class="tog"><input type="checkbox" id="t-axes">Body axes</label>
+   </div></details>
   </section>
+
   <section class="pane" id="p-data">
-   <h2>Before and after</h2>
-   <table id="ba"></table>
-   <h2>Model against measurement</h2>
-   <table id="cmp"></table>
-   <h2>Dimorphos has been tumbling since the impact</h2>
-   <p class="small">Reference run: daily range of the short-axis tilt from the orbit pole. 0° means the original upright orientation; 180° means flipped over.</p>
-   <div class="fig"><svg id="ch-tilt"></svg></div>
-   <p class="small">Daily range of the spin-rate magnitude as an equivalent rotation period. The dashed line is the 11.92 h synchronous rotation it had before the impact.</p>
-   <div class="fig"><svg id="ch-spin"></svg></div>
-   <h2>Where 6.1 × 10⁷ kg of ejecta went (first 30 days)</h2>
-   <div id="fate"></div>
-   <h2>β depends on Dimorphos's mass</h2>
-   <div class="fig"><svg id="ch-beta"></svg></div>
-   <h2>Boulders still orbiting at Hera's arrival</h2>
-   <div class="fig"><svg id="ch-surv"></svg></div>
-   <p class="small" id="bould-note"></p>
-   <h2>Spin-state ensemble (17 impact geometries)</h2>
-   <div style="overflow-x:auto"><table id="ens"></table></div>
+   <div class="two">
+    <div><h2>Before and after</h2><table id="ba"></table><p class="small" style="margin-top:10px">* From the model. The rest are measured.</p></div>
+    <div><h2>Where the ejecta went</h2><div id="fate"></div></div>
+    <div><h2>Tilt since the impact</h2><div class="fig"><svg id="ch-tilt"></svg></div><p class="small">180° is flipped over.</p></div>
+    <div><h2>Spin period since the impact</h2><div class="fig"><svg id="ch-spin"></svg></div><p class="small">Dashed: 11.92 h, before the impact.</p></div>
+    <div><h2>β depends on density</h2><div class="fig"><svg id="ch-beta"></svg></div></div>
+    <div><h2>Boulders still in orbit</h2><div class="fig"><svg id="ch-surv"></svg></div></div>
+   </div>
+   <details class="more"><summary>Model against measurement</summary><div style="overflow-x:auto"><table id="cmp"></table></div></details>
+   <details class="more" style="margin-top:0;border-top:0"><summary>17 ways to hit it</summary><div style="overflow-x:auto"><table id="ens"></table></div></details>
+   <details class="more" style="margin-top:0;border-top:0"><summary>Notes on the results</summary><div id="res-notes"><p class="small" id="bould-note"></p></div></details>
   </section>
-  <section class="pane" id="p-ctl">
-   <h2>Re-run the impact</h2>
-   <p class="small">Change the inputs, then replay. The binary dynamics and ejecta run live in your browser.</p>
-   <label>Dimorphos bulk density <output id="o-rho"></output></label><input type="range" id="c-rho" min="1200" max="3300" step="10">
-   <label>Momentum enhancement β <output id="o-beta"></output></label><input type="range" id="c-beta" min="1" max="5" step="0.01">
-   <label>Impact offset from centre <output id="o-off"></output></label><input type="range" id="c-off" min="0" max="30" step="0.5">
-   <label>Offset direction <output id="o-psi"></output></label><input type="range" id="c-psi" min="0" max="355" step="5">
-   <label>Crater flattening depth <output id="o-cut"></output></label><input type="range" id="c-cut" min="0" max="40" step="0.5">
-   <label>Ejecta tracers <output id="o-n"></output></label><input type="range" id="c-n" min="4000" max="40000" step="1000">
-   <dl class="kv" style="margin-top:12px" id="derived"></dl>
-   <div class="btns"><button id="apply" class="on">Apply and replay impact</button><button id="reset">Calibrated values</button></div>
-   <h2>Display</h2>
-   <label class="tog"><input type="checkbox" id="t-orbit" checked> Orbit paths (grey before, blue after)</label>
-   <label class="tog"><input type="checkbox" id="t-lab" checked> Labels</label>
-   <label class="tog"><input type="checkbox" id="t-dust" checked> Ejecta</label>
-   <label class="tog"><input type="checkbox" id="t-axes"> Dimorphos body axes</label>
-  </section>
+
   <section class="pane" id="p-about">
-   <h2>How this simulation works</h2>
-   <p><b>Impact.</b> DART (579.4 kg, 6.1449 km/s, 23:14:24 UTC on 26 Sep 2022) arrives along its reconstructed velocity vector, 13° from head-on to Dimorphos's orbital motion. The momentum transferred is <i>M</i>Δ<i>v</i> = <i>m</i><i>U</i> + <i>m</i>(β−1)(Ê·<i>U</i>)Ê, using the published ejecta direction Ê.</p>
-   <p><b>Binary dynamics.</b> A full two-body model of the binary. Didymos is a point mass plus J2. Dimorphos is a rigid body with its full inertia tensor. The model includes the mutual-potential coupling and the gravity-gradient torque, integrated with RK4 at ≤20 s steps. It conserves energy to 10⁻¹².</p>
-   <p><b>Reshaping.</b> Hera found the struck face flattened by a crater as wide as the body. The model cuts that face along a plane normal to the ejecta axis and spreads the material that doesn't escape as a blanket around it. The cut depth is solved so the new shape matches the post-impact elongation a/b = 1.306 derived from lightcurves. The answer comes out as 32.5 m deep, with 11% of the volume displaced. It also predicts b/c = 1.17, which matches the measured 1.2 ± 0.2.</p>
-   <p><b>Ejecta.</b> The Housen–Holsapple point-source scaling for a cohesionless, sand-like target gives a transient crater radius of 39 m and 6.1 × 10⁷ kg excavated. Tracers launch on the observed elliptical cone (95° × 133°). They then move under Didymos's gravity (including J2), the moving and tumbling Dimorphos, the solar tide and radiation pressure. Tracers stick where they hit either body.</p>
-   <p><b>Calibration.</b> Didymos's effective J2 = 0.135 (reference radius 365 m) reproduces the 6.7°/day apsidal precession. ΔV<sub>T</sub> = −2.465 mm/s reproduces the 11.377 h post-impact period. Ejecta launch speeds are scaled ×1.1 so that the recoil reproduces β = 1.92. Everything else is a prediction.</p>
-   <div class="note">Not modelled: the −26 s slow period drift seen over the first weeks (attributed to ejecta and re-accretion), Didymos's own non-axisymmetry, and boulder–boulder collisions. Surface textures and boulder placement are illustrative. The central ridge in the crater is placed to match Hera's description.</div>
-   <h2>Sources</h2>
-   <ul class="src">
+   <div class="prose">
+    <details class="more"><summary>Impact</summary><p>DART (579.4 kg, 6.1449 km/s, 23:14:24 UTC on 26 Sep 2022) arrives along its reconstructed velocity vector, 13° from head-on to Dimorphos's orbital motion. The momentum transferred is <i>M</i>Δ<i>v</i> = <i>m</i><i>U</i> + <i>m</i>(β−1)(Ê·<i>U</i>)Ê, using the published ejecta direction Ê.</p></details>
+    <details class="more"><summary>Binary dynamics</summary><p>A full two-body model of the binary. Didymos is a point mass plus J2. Dimorphos is a rigid body with its full inertia tensor. The model includes the mutual-potential coupling and the gravity-gradient torque, integrated with RK4 at ≤20 s steps. It conserves energy to 10⁻¹².</p></details>
+    <details class="more"><summary>Reshaping</summary><p>Hera found the struck face flattened by a crater as wide as the body. The model cuts that face along a plane normal to the ejecta axis and spreads the material that doesn't escape as a blanket around it. The cut depth is solved so the new shape matches the post-impact elongation a/b = 1.306 derived from lightcurves. The answer comes out as 32.5 m deep, with 11% of the volume displaced. It also predicts b/c = 1.17, which matches the measured 1.2 ± 0.2.</p></details>
+    <details class="more"><summary>Ejecta</summary><p>The Housen–Holsapple point-source scaling for a cohesionless, sand-like target gives a transient crater radius of 39 m and 6.1 × 10⁷ kg excavated. Tracers launch on the observed elliptical cone (95° × 133°). They then move under Didymos's gravity (including J2), the moving and tumbling Dimorphos, the solar tide and radiation pressure. Tracers stick where they hit either body.</p></details>
+    <details class="more"><summary>Calibration</summary><p>Didymos's effective J2 = 0.135 (reference radius 365 m) reproduces the 6.7°/day apsidal precession. ΔV<sub>T</sub> = −2.465 mm/s reproduces the 11.377 h post-impact period. Ejecta launch speeds are scaled ×1.1 so that the recoil reproduces β = 1.92. Everything else is a prediction.</p></details>
+    <details class="more"><summary>Not modelled</summary><p>The −26 s slow period drift seen over the first weeks (attributed to ejecta and re-accretion), Didymos's own non-axisymmetry, and boulder–boulder collisions. Surface textures and boulder placement are illustrative. The central ridge in the crater is placed to match Hera's description.</p></details>
+    <details class="more"><summary>Sources</summary><ul class="src">
     <li><a href="https://www.nature.com/articles/s41586-023-05810-5">Daly et al. 2023, Nature: impact reconstruction</a></li>
     <li><a href="https://www.nature.com/articles/s41586-023-05878-z">Cheng et al. 2023, Nature: momentum transfer, β</a></li>
     <li><a href="https://www.nature.com/articles/s41586-023-05805-2">Thomas et al. 2023, Nature: −33 min period change</a></li>
@@ -242,9 +275,11 @@ document.addEventListener('click',e=>{if(!e.target.closest('.phone-go'))return;
     <li><a href="https://www.nature.com/articles/s41586-023-06998-2">Dotto et al. 2024, Nature: LICIACube plume</a></li>
     <li><a href="https://arxiv.org/abs/2307.12506">Jewitt et al. 2023: boulder swarm</a></li>
     <li><a href="https://www.esa.int/articles/about-us/directorates/operations/space-safety/hera/hera-reveals-stadium-sized-asteroid-crater-left-after-spacecraft-impact">ESA, 25 Nov 2026: Hera's first images</a></li>
-   </ul>
+   </ul></details>
+   </div>
   </section>
- </aside>
+ </main>
+ <footer><span>Dean Penner</span><span>Physics model with published measurements</span></footer>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
@@ -655,7 +690,7 @@ function telemetry(){const Dm=dimoAt(simT,{});const r=nrm(Dm.r),v=nrm(Dm.v);cons
   $('L-range').textContent=simT<0?`${fx(nrm(sub(dartPos(simT),bodyToWorld(Dm,sim.pt)))/1000,2)} km`:'impacted';
   const c=[0,0,0,0,0,0];for(let i=0;i<NP;i++)c[ST[i]]++;
   $('L-ej').innerHTML=`<dt>Waiting to launch</dt><dd>${fx(c[0])}</dd><dt>In flight</dt><dd>${fx(c[1])}</dd><dt>Fell back on Dimorphos</dt><dd>${fx(c[2])}</dd><dt>Hit Didymos</dt><dd>${fx(c[3])}</dd><dt>Escaped (tail)</dt><dd>${fx(c[4]+c[5])}</dd>`;
-  $('tplus').textContent=fmtT(simT);$('utc').textContent=fmtUTC(simT);$('L-say').textContent=$('phase').textContent=phaseText();
+  $('tplus').textContent=fmtT(simT);$('utc').textContent=fmtUTC(simT);$('phase').textContent=phaseText();
   if(!dragging)$('tslider').value=Math.round(1000*t2s(simT));}
 function phaseText(){const t=simT;
   if(t<-2)return 'DART closes at 6.14 km/s. The camera is DRACO, DART\'s narrow-angle imager, which has a 0.29° field of view.';
@@ -672,7 +707,7 @@ function buildResults(){const P=D.params,E=D.ejecta,sp=D.spin_hera,ref=D.ref;
   const ba=[['','Before','After'],['Orbit period','11.9215 h','11.3674 h'],['Separation','1,189 m','1,152 m'],['Dimorphos mass','2.70 × 10⁹ kg',`${((P.M2-E['mass_escaped system']-E['mass_hit Didymos'])/1e9).toFixed(3)} × 10⁹ kg*`],
    ['Dimorphos shape a/b','1.06 (oblate)','1.31 (prolate)'],['Dimorphos spin',`11.92 h, locked`,`chaotic, ${sp.period_equiv_h_p05.toFixed(1)}–${sp.period_equiv_h_p95.toFixed(1)} h*`],['Didymos spin','2.2603891 h','2.260440 h']];
   $('ba').innerHTML=`<thead><tr>${ba[0].map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>`+ba.slice(1).map(r=>`<tr><td>${r[0]}</td><td class="n">${r[1]}</td><td class="n">${r[2]}</td></tr>`).join('')+`</tbody>`;
-  $('ba').insertAdjacentHTML('afterend','<p class="small" id="ba-note">* model estimate. The rest are measured. New mass = 2.70 × 10⁹ kg minus the ejecta that escaped or landed on Didymos in the simulation. The spin range is the 5th–95th percentile of the instantaneous spin period around Hera\'s arrival.</p>');
+  $('res-notes').insertAdjacentHTML('beforeend','<p class="small" id="ba-note">New mass = 2.70 × 10⁹ kg minus the ejecta that escaped or landed on Didymos in the simulation. The spin range is the 5th–95th percentile of the instantaneous spin period around Hera\'s arrival.</p>');
   const rows=[['Post-impact period (h)','11.377 ± 0.004',ref.P30.toFixed(4),'cal'],['Eccentricity','0.0274 ± 0.0015',ref.e30.toFixed(4),'pred'],['Apsidal precession (°/d)','6.7 ± 0.2',ref.prec30.toFixed(2),'cal'],
    ['Separation after (m)','1152 ± 18',fx(ref.a30,0),'pred'],['β (M = 2.7 × 10⁹ kg)','2.1 ± 0.3',P.beta.toFixed(2),'cal'],['Heliocentric Δv (µm/s)','−11.7 ± 1.3',E.dV_helio_alongtrack_um_s.toFixed(1),'pred'],
    ['Heliocentric β⊙','2.0 ± 0.3',E.beta_helio_sim.toFixed(2),'pred'],['Escaping momentum fraction κ','0.95',E.kappa_escape.toFixed(3),'pred'],['Escaped ejecta (10⁷ kg)','0.85–2.2 (lower limits)',(E['mass_escaped system']/1e7).toFixed(2),'pred'],
@@ -680,10 +715,11 @@ function buildResults(){const P=D.params,E=D.ejecta,sp=D.spin_hera,ref=D.ref;
    ['Volume displaced','≈13% (SPH)',`${(100*D.shape_table.rows.find(r=>r.cut===32.5)?.frac||11.4).toFixed(1)}%`,'pred'],['Spin predictability','< 1 day',`${(24/Math.max(...D.lyap.map(l=>l.lyap_per_day))).toFixed(0)}–${(24/Math.min(...D.lyap.map(l=>l.lyap_per_day))).toFixed(0)} h e-fold`,'pred'],
    ['Didymos spin change (s)','+0.18 ± 0.03',`${E.didymos_dP_from_ejecta_s.toFixed(3)} from ejecta`,'pred']];
   $('cmp').innerHTML='<thead><tr><th>Quantity</th><th>Measured</th><th>Model</th></tr></thead><tbody>'+rows.map(r=>`<tr><td>${r[0]}${r[3]==='cal'?' <span class="small">(fitted)</span>':''}</td><td class="n">${r[1]}</td><td class="n">${r[2]}</td></tr>`).join('')+'</tbody>';
-  $('cmp').insertAdjacentHTML('afterend',`<p class="small">Didymos's measured 0.18 s slow-down can't come from the ejecta landing on it, which spins it up by ${Math.abs(E.didymos_dP_from_ejecta_s).toFixed(3)} s. It needs about ${E.didymos_equatorial_bulge_needed_mm.toFixed(0)} mm of equatorial bulging, consistent with Ďurech et al.'s reshaping explanation.</p>`);
+  $('res-notes').insertAdjacentHTML('beforeend',`<p class="small">Didymos's measured 0.18 s slow-down can't come from the ejecta landing on it, which spins it up by ${Math.abs(E.didymos_dP_from_ejecta_s).toFixed(3)} s. It needs about ${E.didymos_equatorial_bulge_needed_mm.toFixed(0)} mm of equatorial bulging, consistent with Ďurech et al.'s reshaping explanation.</p>`);
   const tot=E['mass_re-accreted on Dimorphos']+E['mass_escaped system']+E['mass_hit Didymos']+E['mass_still orbiting at day 30'];
   const fr=[['Fell back on Dimorphos',E['mass_re-accreted on Dimorphos']],['Escaped the system',E['mass_escaped system']],['Hit Didymos',E['mass_hit Didymos']],['Still orbiting at day 30',E['mass_still orbiting at day 30']]];
-  $('fate').innerHTML=fr.map(([n,m])=>`<div class="barrow"><span>${n}</span><span><i style="width:${(100*m/fr[0][1]).toFixed(1)}%"></i></span><span>${(m/1e6).toFixed(1)} Mt</span></div>`).join('')+`<p class="small">Mt = 10⁶ kg. Simulated total ${(tot/1e7).toFixed(1)} × 10⁷ kg. Re-accretion takes a median of ${E.reaccretion_time_median_h.toFixed(1)} h, but 10% takes more than ${E.reaccretion_time_p90_h.toFixed(0)} h.</p>`;
+  $('fate').innerHTML=fr.map(([n,m])=>`<div class="barrow"><span>${n}</span><span><i style="width:${(100*m/fr[0][1]).toFixed(1)}%"></i></span><span>${(m/1e6).toFixed(1)} kt</span></div>`).join('')+"";
+  $('res-notes').insertAdjacentHTML('beforeend',`<p class="small">kt = 10⁶ kg. Simulated total ${(tot/1e7).toFixed(1)} × 10⁷ kg. Re-accretion takes a median of ${E.reaccretion_time_median_h.toFixed(1)} h, but 10% takes more than ${E.reaccretion_time_p90_h.toFixed(0)} h.</p>`);
   const b=D.boulders;if(b)$('bould-note').textContent=`${b.n_alive} of ${fx(b.n_launched)} simulated slow boulders (${(100*b.survival_curve['1460']).toFixed(2)}%) are still orbiting four years on, at a median ${b.dist_km_median.toFixed(0)} km from the pair (10% within ${b.dist_km_p10.toFixed(0)} km). Hera reports hundreds, some 7–10 km out.`;
   const ens=D.ensemble;$('ens').innerHTML='<thead><tr><th>Offset</th><th>Dir.</th><th>β</th><th>e</th><th>Tumbling at Hera</th></tr></thead><tbody>'+ens.map(e=>`<tr><td class="n">${e.off} m</td><td class="n">${e.psi}°</td><td class="n">${e.beta.toFixed(2)}</td><td class="n">${e.e30.toFixed(4)}</td><td class="n">${Math.round(100*e.tumble_frac_late)}% of time</td></tr>`).join('')+'</tbody>';
   charts();}
@@ -726,18 +762,96 @@ function applyCfg(c,keepT){cfg=c;sim=setupImpact(c);sim._Pm=measurePeriod(sim,10
 let dragging=false;
 function initUI(){
   document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id==='p-'+b.dataset.p));}));
+  initPhotos();
   const chips=[['DART approach',-20,'draco',2],['Impact',-1.5,'orbit',1],['LICIACube flyby',150,'lice',3],['+1 hour',HOUR,'orbit',6],['+1 day',DAY,'system',8],['Hubble, +18 days',18.5*DAY,'earth',9],['Hera, Nov 2026',1499*DAY,'hera',8]];
-  $('chips').innerHTML=chips.map((c,i)=>`<button class="chip" data-i="${i}">${c[0]}</button>`).join('');
-  $('chips').querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{const c=chips[+b.dataset.i];goto(c[1]);pendingCam=c[2];speedIdx=c[3];$('spd').textContent=spdLabel(SPEEDS[speedIdx]);running=true;$('play').textContent='❚❚';}));
+  $('chips').innerHTML=chips.map((c,i)=>`<button data-i="${i}"${i?'':' class="on"'}>${c[0]}</button>`).join('');
+  $('chips').querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{const c=chips[+b.dataset.i];goto(c[1]);pendingCam=c[2];speedIdx=c[3];$('spd').textContent=spdLabel(SPEEDS[speedIdx]);running=true;$('play').textContent='❚❚';$('chips').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));}));
   $('play').addEventListener('click',()=>{running=!running;$('play').textContent=running?'❚❚':'▶';});
   $('slower').addEventListener('click',()=>{speedIdx=Math.max(0,speedIdx-1);$('spd').textContent=spdLabel(SPEEDS[speedIdx]);});
   $('faster').addEventListener('click',()=>{speedIdx=Math.min(SPEEDS.length-1,speedIdx+1);$('spd').textContent=spdLabel(SPEEDS[speedIdx]);});
   const ts=$('tslider');ts.addEventListener('input',()=>{dragging=true;$('tplus').textContent=fmtT(s2t(ts.value/1000));});ts.addEventListener('change',()=>{dragging=false;goto(s2t(ts.value/1000));});
   $('cam').addEventListener('change',e=>setCamMode(e.target.value));
   ['c-rho','c-beta','c-off','c-psi','c-cut','c-n'].forEach(id=>$(id).addEventListener('input',outs));
-  $('apply').addEventListener('click',()=>{applyCfg(readCtl());goto(-1.5,{reset:true});pendingCam='orbit';speedIdx=1;$('spd').textContent=spdLabel(SPEEDS[speedIdx]);running=true;});
+  $('apply').addEventListener('click',()=>{applyCfg(readCtl());goto(-1.5,{reset:true});pendingCam='orbit';speedIdx=1;$('spd').textContent=spdLabel(SPEEDS[speedIdx]);running=true;$('play').textContent='❚❚';$('chips').querySelectorAll('button').forEach((x,i)=>x.classList.toggle('on',i===1));$('chips').scrollIntoView({behavior:'smooth',block:'start'});});
   $('reset').addEventListener('click',()=>{cfg=cfgDefault();syncCtl();});
   window.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;if(e.code==='Space'){e.preventDefault();$('play').click();}});
+}
+// ---------------- real photos ----------------
+// Each photo sits at its own time; the strip shows the group the simulator is in. Groups match the chips.
+const dayOf=(y,m,d)=>(Date.UTC(y,m-1,d,12)-T_IMPACT)/1000;
+const PH_STARTS=[-3,60,20*60,6*HOUR,8*DAY,1400*DAY];
+const phGroup=t=>PH_STARTS.filter(b=>t>=b).length;
+const APL='NASA/Johns Hopkins APL',PS='https://www.planetary.org/space-images/',NF='https://www.nasa.gov/solar-system/darts-final-images-prior-to-impact/',HW='https://science.nasa.gov/missions/dart/webb-hubble-capture-detailed-views-of-dart-impact/',CU='https://science.nasa.gov/missions/dart/close-up-views-of-nasas-dart-impact-to-inform-planetary-defense',EH='https://www.esa.int/articles/about-us/directorates/operations/space-safety/hera/hera-reveals-stadium-sized-asteroid-crater-left-after-spacecraft-impact';
+// id, time (s), camera, when, title, text, credit, source
+const MOVING=['flash','from-earth','plume-lapse','webb-lapse','hera-thermal','hera-transit'];
+const PHOTOS=[
+ ['first-look',dayOf(2022,7,27),'','27 July 2022','DART first spots Didymos','Two months out, the pair is a single faint point. This stacks 243 pictures from DART’s DRACO camera.','NASA JPL DART Navigation Team',PS+'dart-first-look-at-didymos'],
+ ['hour-before',-4260,'','About an hour before','Still a dot','Didymos is one bright speck. Dimorphos can hardly be seen, if at all.',APL,PS+'darts-view-of-the-didymos-system-at-603-p-m-edt-303-p-m-pdt-1003-utc'],
+ ['pair',-150,'draco','2.5 minutes before','Both asteroids','The last picture with all of Didymos, lower right, and Dimorphos in it, from 920 km away.',APL,NF],
+ ['in-view',-14,'draco','Moments before','Dimorphos comes into view','Boulders begin to show on a surface nobody had seen before that day.',APL,PS+'dimorphos-comes-into-view'],
+ ['whole',-11,'draco','11 seconds before','All of Dimorphos','The last picture to fit the whole asteroid, from 68 km away.',APL,NF],
+ ['north-up',-10.5,'draco','Seconds before','Dimorphos, north up','DART’s view of the asteroid, turned so its north pole points up.',APL,PS+'dimorphos-with-north-up'],
+ ['fills-frame',-7,'draco','Seconds before','Filling the frame','Dimorphos outgrows DRACO’s view as DART closes at 6.1 km/s.',APL,PS+'dimorphos-fills-the-screen-just-before-impact'],
+ ['last-complete',-2,'draco','2 seconds before','The last complete picture','A patch of ground about 31 m across, from 12 km away.',APL,NF],
+ ['final',-1,'draco','1 second before','Cut off mid-picture','DART’s last picture, from about 6 km away. It hit while this was being sent, so the rest never arrived.',APL,NF],
+ ['flash',1,'orbit','Before and after the hit','The flash','LICIACube, trailing behind, saw Dimorphos go from a faint smudge to a bright cloud. Didymos is the larger spot.','ASI/NASA',PS+'before-and-after-dart-impact-via-liciacube'],
+ ['from-earth',30,'orbit','The half hour around the hit','Watched from Earth','The dot in the middle brightens, then a cloud drifts off it. A telescope at Les Makes on La Réunion, sped up.','Les Makes observatory, J. Berthier, F. Vachier, T. Santana-Ros, ESA NEOCC, D. Föhring, E. Petrescu, M. Micheli','https://www.esa.int/media/dart-asteroid-impact-impresses-in-esa-s-view-from-the-ground'],
+ ['plume-far',150,'lice','Minutes after','Streamers of debris','Didymos is the solid bright body. The rays above it come from Dimorphos.','ASI/NASA',PS+'one-of-liciacubes-stunning-views-of-darts-impact'],
+ ['plume-160',160,'lice','2 min 40 s after','Closing in','Didymos is above. Dimorphos is wrapped in the debris below it.','NASA/ASI/University of Maryland',CU],
+ ['plume-near',165,'lice','Minutes after','The plume up close','Ejecta sprays off Dimorphos, top, in bent and knotted threads.','ASI/NASA',PS+'liciacube-spots-bright-plumes-from-darts-impact'],
+ ['plume-contrast',170,'lice','Minutes after','The plume’s fine structure','Each nested rectangle has its own contrast, so both the bright core and the faint threads can be seen.','ASI/NASA/APL',PS+'liciacube-view-of-dimorphos-ejecta'],
+ ['plume-180',180,'lice','3 minutes after','Looking back','The same pair 20 seconds later, with LICIACube already leaving.','NASA/ASI/University of Maryland',CU],
+ ['plume-lapse',190,'lice','2 to 3 minutes after','The whole flyby','LICIACube’s pictures in order as it rushes past.','ASI/University of Maryland/Tony Farnham/Nathan Marder',CU],
+ ['hubble-22m',22*60,'earth','22 minutes after','Hubble, first look','The dust cloud is already growing around the pair, seen from Earth orbit.','NASA, ESA, Jian-Yang Li (PSI), Alyssa Pagan (STScI)',HW],
+ ['webb',4*HOUR,'earth','4 hours after','Webb’s view','Wisps stream from a bright, compact core in near-infrared light.','NASA, ESA, CSA, STScI',HW],
+ ['hubble-5h',5*HOUR,'earth','5 hours after','Rays of dust','Hubble sees long rays spreading out from the impact.','NASA, ESA, Jian-Yang Li (PSI), Alyssa Pagan (STScI)',HW],
+ ['webb-lapse',5*HOUR+60,'earth','From before to 5 hours after','Webb’s time-lapse','The glow flares and spreads as Webb watches.','NASA, ESA, CSA, Cristina Thomas (Northern Arizona University), Ian Wong (NASA-GSFC), Joseph DePasquale (STScI)',HW],
+ ['hubble-8h',8.2*HOUR,'earth','8.2 hours after','Rays keep spreading','The third Hubble picture. The pair stayed about three times brighter than before the impact.','NASA, ESA, Jian-Yang Li (PSI), Alyssa Pagan (STScI)',HW],
+ ['soar',2*DAY,'earth','2 days after','A comet-like tail','Sunlight has pushed the dust into a trail more than 10,000 km long, seen by the SOAR telescope in Chile.','CTIO/NOIRLab/SOAR/NSF/AURA/T. Kareta (Lowell Observatory), M. Knight (US Naval Academy)','https://noirlab.edu/public/images/noirlab2223a'],
+ ['hubble-12d',285*HOUR,'earth','12 days after','The tail from Hubble','Taken 285 hours after the impact. The compass shows north and east on the sky.','NASA/ESA/STScI/Hubble',PS+'hubble-view-of-dimorphos-impact-debris'],
+ ['hubble-tail',dayOf(2022,10,11),'earth','11 October 2022','The tail splits in two','Hubble sees two streams of dust trailing from the pair, two weeks on.','NASA, ESA, STScI, Jian-Yang Li (PSI), Joseph DePasquale','https://science.nasa.gov/asset/hubble/didymos-dimorphos-system-on-october-11'],
+ ['hubble-boulders',dayOf(2022,12,19),'earth','19 December 2022','Boulders adrift','The faint dots around Dimorphos are boulders knocked loose by DART, about 1 to 6.7 m across.','NASA, ESA, D. Jewitt (UCLA)',PS+'dimorphos-and-boulders-from-hubble'],
+ ['hera-first',dayOf(2026,10,18),'hera','18 October 2026','Hera sees two asteroids','The first Hera picture to separate the pair, from 1,280 km away.','ESA',PS+'heras-first-view-of-both-didymos-and-dimorphos'],
+ ['hera-60km',dayOf(2026,11,1),'hera','Released 5 November 2026','Didymos from 60 km','Dimorphos is behind Didymos, below it here and almost lost in shadow.','ESA',PS+'dimorphos-and-didymos-from-hera'],
+ ['hera-boulders',dayOf(2026,11,3),'hera','3 November 2026','Boulders still circling','Long exposures with the asteroids’ light removed. Each dotted trail is a boulder in orbit.','ESA',PS+'boulders-around-didymos'],
+ ['hera-colour',dayOf(2026,11,3)+HOUR,'hera','3 November 2026','In 25 colours','Hera’s Hyperscout H camera records 25 colours at once, from red into the near-infrared.','ESA',EH],
+ ['hera-thermal',dayOf(2026,11,6),'hera','6 November 2026','Heat, not light','Hera’s thermal camera, built in Japan, follows Dimorphos around Didymos. Brighter is warmer.','ESA/JAXA',EH],
+ ['hera-crater',dayOf(2026,11,7),'hera','7 November 2026','The face DART hit','Dimorphos, upper left, has one side flattened by a crater as wide as the asteroid.','ESA',EH],
+ ['hera-crater-close',dayOf(2026,11,7)+60,'hera','7 November 2026','Dimorphos, enlarged','The same picture, cropped to the asteroid and its flattened side.','ESA',EH],
+ ['before-after',dayOf(2026,11,7)+HOUR,'hera','2022 and 2026','Before and after','DART’s view of the pair is on the left, Hera’s on the right.','NASA/Johns Hopkins APL, ESA',PS+'dimorphos-before-and-after-impact'],
+ ['hera-heat',dayOf(2026,11,9),'hera','9 November 2026','Seen and felt','The pair in ordinary light on the left and in heat on the right.','ESA/JAXA',EH],
+ ['hera-orbit',dayOf(2026,11,13),'hera','13 November 2026','Two hours of orbit','Four Hera frames, 40 minutes apart, from 29 km away.','ESA',EH],
+ ['hera-shadow',dayOf(2026,11,14),'hera','14 November 2026','A shadow on Didymos','Dimorphos, right, throws its shadow on the larger asteroid.','ESA',PS+'dimorphos-casting-a-shadow'],
+ ['hera-eclipse',dayOf(2026,11,24),'hera','Released November 2026','An eclipse up close','The dark notch in Didymos is the shadow of Dimorphos, top.','ESA',PS+'dimorphos-eclipsing-didymos'],
+ ['hera-front',dayOf(2026,12,7),'','7 December 2026','One in front of the other','Dimorphos passes in front of Didymos, from 27 km away.','ESA',PS+'dimorphos-in-front-of-didymos'],
+ ['hera-transit',dayOf(2026,12,10),'','10 December 2026','The shadow moves','A run of Hera frames as the shadow of Dimorphos crosses Didymos.','ESA',PS+'dimorphos-casts-a-shadow'],
+].map(([id,t,cam,when,title,text,credit,src])=>({id,t,cam,when,title,text,credit,src,g:phGroup(t),file:`photos/${id}.${MOVING.includes(id)?'webp':'jpg'}`}));
+let phT=0,phG=-1,phI=0;
+const calm=matchMedia('(prefers-reduced-motion: reduce)');
+function initPhotos(){
+  $('ticks').innerHTML=PHOTOS.filter(p=>p.cam).map(p=>`<i style="left:${(t2s(p.t)*100).toFixed(2)}%"></i>`).join('');
+  const strip=$('strip'),by=d=>strip.scrollBy({left:d*strip.clientWidth*.8,behavior:calm.matches?'auto':'smooth'});
+  strip.addEventListener('click',e=>{const b=e.target.closest('.ph');if(b)showPhoto(+b.dataset.i);});
+  $('ph-prev').addEventListener('click',()=>by(-1));$('ph-next').addEventListener('click',()=>by(1));
+  addEventListener('resize',phOverflow);
+  const step=d=>showPhoto((phI+d+PHOTOS.length)%PHOTOS.length),dlg=$('shot');
+  $('shot-prev').addEventListener('click',()=>step(-1));$('shot-next').addEventListener('click',()=>step(1));$('shot-x').addEventListener('click',()=>dlg.close());
+  dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close();});
+  dlg.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='ArrowLeft')step(-1);if(e.key==='ArrowRight')step(1);});
+  $('shot-go').addEventListener('click',()=>{const p=PHOTOS[phI];dlg.close();$('play').focus({preventScroll:true});goto(p.t);pendingCam=p.cam;running=false;$('play').textContent='▶';$('view').scrollIntoView({behavior:calm.matches?'auto':'smooth',block:'center'});});
+}
+function showPhoto(i){phI=i;const p=PHOTOS[i],im=$('shot-img');im.src=p.file;im.alt=p.title+'. '+p.text;$('shot-t').textContent=p.title;$('shot-w').textContent=p.when;$('shot-d').textContent=p.text;$('shot-c').textContent=p.credit;$('shot-s').href=p.src;$('shot-go').hidden=!p.cam;if(!$('shot').open)$('shot').showModal();}
+function phOverflow(){const s=$('strip');$('ph-nav').hidden=s.scrollWidth<=s.clientWidth+2;}
+function photoTick(){
+  const t=dragging?s2t($('tslider').value/1000):ff?ff.T:simT,g=phGroup(t),strip=$('strip');
+  // while someone is reading the strip, playback doesn't swap it
+  const held=phG>=0&&($('shot').open||(!dragging&&!ff&&(strip.querySelector(':focus-visible')||(matchMedia('(hover:hover)').matches&&strip.matches(':hover')))));
+  if(g!==phG&&!held){phG=g;
+    strip.innerHTML=PHOTOS.map((p,i)=>p.g===g?`<button class="ph" data-i="${i}"><img src="photos/thumb/${p.id}.jpg" alt="" width="178" height="178"><b>${p.when}</b><span>${p.title}</span></button>`:'').join('');
+    strip.scrollLeft=0;phOverflow();
+    $('chips').querySelectorAll('button').forEach((x,i)=>x.classList.toggle('on',i===g));}
+  let best=null,bd=Infinity;for(const b of strip.children){const d=Math.abs(PHOTOS[+b.dataset.i].t-t);if(d<bd){bd=d;best=b;}}
+  for(const b of strip.children)b.classList.toggle('near',b===best);
 }
 function heraDir(t){const sd=sunAt(Math.max(t,0)).dir;const az=Math.atan2(sd[1],sd[0])+0.5,th=124*Math.PI/180;return [Math.sin(th)*Math.cos(az),Math.sin(th)*Math.sin(az),Math.cos(th)];}
 let customView=null;
@@ -747,6 +861,7 @@ function loop(now){const dtw=Math.min(.1,(now-lastFrame)/1000);lastFrame=now;
   if(ff)ffWork();else if(running&&!phoneNoteUp()){// wait behind the phone note
     let dt=dtw*SPEEDS[speedIdx];if(simT<0&&simT+dt>0&&SPEEDS[speedIdx]>1)dt=-simT+1e-3;// never skip the impact moment
     let left=dt;while(left>0){const h=Math.min(left,simT<5?.02:simT<300?.5:simT<3*HOUR?10:simT<40*DAY?120:1800);advance(h);left-=h;}if(simT>1530*DAY){simT=1530*DAY;running=false;$('play').textContent='▶';}}
+  if(now-phT>200){photoTick();phT=now;}
   if(pendingCam&&!ff){setCamMode(pendingCam);pendingCam=null;}
   render();if(now-telT>120){telemetry();telT=now;}
   requestAnimationFrame(loop);}

@@ -7,7 +7,7 @@ A physics recreation of NASA's DART impact on Dimorphos (26 Sep 2022). It is bui
 | Folder | Contents |
 |---|---|
 | `sim/` | Python physics model and its result summaries (`out_*.json`) |
-| `web/` | Interactive 3D page (`index.html` + `data.json`, Three.js r128 from a CDN) |
+| `web/` | Interactive 3D page (`index.html` + `data.json`, Three.js r128 from a CDN), with real mission photos in `photos/` (credits and sources are listed in `index.html`) |
 | `analysis/` | Measurements of Dimorphos in Hera's 13 Nov 2026 AFC frames |
 | `deck/` | PowerPoint comparing real images with simulation views, plus its generator |
 
